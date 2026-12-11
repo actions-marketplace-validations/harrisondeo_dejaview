@@ -22,6 +22,8 @@ async function writeFakeStorybook(dir: string, variant: 'a' | 'b') {
   add('card--animated', 'Card', 'Animated');
   add('legacy--skipped', 'Legacy', 'Skipped', ['no-snapshot']);
   add('broken--throws', 'Broken', 'Throws');
+  add('page--long', 'Page', 'Long');
+  add('layout--below-fold', 'Layout', 'Below fold');
   if (variant === 'b') add('badge--default', 'Badge', 'Default');
   else add('tooltip--default', 'Tooltip', 'Default');
   entries['button--docs'] = { id: 'button--docs', title: 'Button', name: 'Docs', type: 'docs' };
@@ -50,7 +52,10 @@ const stories = {
   'card--animated': '<div class="panel"><div class="spinner"></div></div>',
   'badge--default': '<span class="btn" style="background:#9333ea">New</span>',
   'tooltip--default': '<span class="btn" style="background:#111">Tip</span>',
+  'page--long': '<div style="height:1500px;background:linear-gradient(#eef,#fee)">Long page</div>',
+  'layout--below-fold': '<div style="margin-top:900px;width:120px;height:40px;background:#2563eb"></div>',
 };
+if (id === 'page--long') document.body.classList.add('sb-main-fullscreen');
 setTimeout(() => {
   if (id === 'broken--throws') { document.body.classList.add('sb-show-errordisplay'); return; }
   root.innerHTML = stories[id] || '';
@@ -81,11 +86,24 @@ describe('capture and compare-local (real Chromium)', () => {
       timeoutMs: 10_000,
     });
     expect(manifest.snapshots.map((s) => s.storyId)).toEqual([
-      'button--primary', 'button--secondary', 'card--animated', 'card--default', 'tooltip--default',
+      'button--primary', 'button--secondary', 'card--animated', 'card--default', 'layout--below-fold', 'page--long', 'tooltip--default',
     ]);
     expect(manifest.snapshots.every((s) => !s.flaky)).toBe(true);
     expect(failures.map((f) => f.storyId)).toEqual(['broken--throws']);
   }, 60_000);
+
+  it('crops components to their content and captures pages at full length', async () => {
+    const manifest = JSON.parse(await readFile(join(work, 'cap-a', 'manifest.json'), 'utf8')) as { snapshots: { storyId: string; width: number; height: number }[] };
+    const size = (id: string) => manifest.snapshots.find((s) => s.storyId === id)!;
+    // A button is far narrower than the 800px viewport: cropped, with 8px padding each side.
+    expect(size('button--primary').width).toBeLessThan(120);
+    expect(size('button--primary').height).toBeLessThan(60);
+    // A fullscreen page is captured at full length, beyond the 600px viewport
+    // (1500px of content plus the root's 16px padding top and bottom).
+    expect(size('page--long')).toMatchObject({ width: 800, height: 1532 });
+    // Content below the fold is still found and cropped: 120x40 plus padding.
+    expect(size('layout--below-fold')).toMatchObject({ width: 136, height: 56 });
+  });
 
   it('gives the same hashes on a second run of the same build', async () => {
     const first = JSON.parse(await readFile(join(work, 'cap-a', 'manifest.json'), 'utf8'));
@@ -113,6 +131,8 @@ describe('capture and compare-local (real Chromium)', () => {
       'button--secondary': 'unchanged',
       'card--animated': 'unchanged',
       'card--default': 'changed',
+      'layout--below-fold': 'unchanged',
+      'page--long': 'unchanged',
       'tooltip--default': 'removed',
     });
     const primary = summary.entries.find((e) => e.storyId === 'button--primary')!;

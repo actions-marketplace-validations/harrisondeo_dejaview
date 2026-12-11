@@ -19,6 +19,8 @@ export interface CaptureOptions {
   exclude?: string[];
   verify?: boolean;
   timeoutMs?: number;
+  /** Space in px kept around cropped component stories. Default 8. */
+  cropPadding?: number;
   /** Fixed time for Date.now() and new Date() in stories. */
   fixedTime?: string;
   log?: (msg: string) => void;
@@ -63,7 +65,7 @@ async function isDirectory(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null))?.isDirectory() ?? false;
 }
 
-async function captureStory(page: Page, baseUrl: string, story: StoryEntry, timeoutMs: number): Promise<Buffer> {
+async function captureStory(page: Page, baseUrl: string, story: StoryEntry, timeoutMs: number, padding: number): Promise<Buffer> {
   const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`;
   await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
   const state = await page.waitForFunction(
@@ -83,19 +85,67 @@ async function captureStory(page: Page, baseUrl: string, story: StoryEntry, time
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForLoadState('networkidle', { timeout: Math.min(timeoutMs, 5000) }).catch(() => undefined);
 
-  const root = page.locator('#storybook-root, #root').first();
-  const box = await root.boundingBox();
-  if (!box || box.width < 1 || box.height < 1) {
-    // Content is absolutely positioned or a portal: fall back to the full page.
-    return page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
+  const mode = await captureModeFor(page, story);
+  const shot = { animations: 'disabled' as const, caret: 'hide' as const };
+  if (mode === 'page') return page.screenshot({ ...shot, fullPage: true });
+  if (mode === 'viewport') return page.screenshot(shot);
+  const clip = await contentBox(page, padding);
+  // Nothing visible to measure (empty story or only a portal): take the page.
+  if (!clip) return page.screenshot({ ...shot, fullPage: true });
+  return page.screenshot({ ...shot, fullPage: true, clip });
+}
+
+export type CaptureMode = 'content' | 'page' | 'viewport';
+
+/**
+ * How to frame a story. A tag on the story wins (snapwise-page,
+ * snapwise-viewport, snapwise-content); otherwise stories with Storybook's
+ * fullscreen layout are pages, and everything else is cropped to its content.
+ */
+async function captureModeFor(page: Page, story: StoryEntry): Promise<CaptureMode> {
+  for (const mode of ['page', 'viewport', 'content'] as const) {
+    if (story.tags.includes(`snapwise-${mode}`)) return mode;
   }
-  return root.screenshot({ animations: 'disabled', caret: 'hide' });
+  const fullscreen = await page.evaluate(() => document.body.classList.contains('sb-main-fullscreen'));
+  return fullscreen ? 'page' : 'content';
+}
+
+/**
+ * The smallest box around everything the story renders, in page coordinates,
+ * plus padding so borders and shadows are not cut off. Looks at every visible
+ * element under the root, so absolutely positioned parts are included.
+ */
+async function contentBox(page: Page, padding: number): Promise<{ x: number; y: number; width: number; height: number } | null> {
+  return page.evaluate((pad) => {
+    const root = document.querySelector('#storybook-root') ?? document.querySelector('#root');
+    if (!root) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const all = root.querySelectorAll('*');
+    const elements = all.length > 5000 ? Array.from(root.children) : Array.from(all);
+    for (const el of elements) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || style.display === 'contents') continue;
+      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top);
+      x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+    }
+    if (!Number.isFinite(x0)) return null;
+    const docW = document.documentElement.scrollWidth;
+    const docH = document.documentElement.scrollHeight;
+    const left = Math.max(0, Math.floor(x0 + window.scrollX - pad));
+    const top = Math.max(0, Math.floor(y0 + window.scrollY - pad));
+    const right = Math.min(Math.max(docW, Math.ceil(x1 + window.scrollX)), Math.ceil(x1 + window.scrollX + pad));
+    const bottom = Math.min(Math.max(docH, Math.ceil(y1 + window.scrollY)), Math.ceil(y1 + window.scrollY + pad));
+    return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+  }, padding);
 }
 
 export async function capture(options: CaptureOptions): Promise<CaptureResult> {
   const log = options.log ?? (() => undefined);
   const timeoutMs = options.timeoutMs ?? 30_000;
   const concurrency = Math.max(1, options.concurrency ?? 8);
+  const padding = Math.max(0, options.cropPadding ?? 8);
   const imagesDir = join(options.outDir, 'images');
   await mkdir(imagesDir, { recursive: true });
 
@@ -126,14 +176,14 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
         const page = await context.newPage();
         for (let story = queue.shift(); story; story = queue.shift()) {
           try {
-            let png = await captureStory(page, baseUrl, story, timeoutMs);
+            let png = await captureStory(page, baseUrl, story, timeoutMs, padding);
             let hash = sha256(png);
             let flaky = false;
             if (options.verify) {
-              const again = await captureStory(page, baseUrl, story, timeoutMs);
+              const again = await captureStory(page, baseUrl, story, timeoutMs, padding);
               if (sha256(again) !== hash) {
                 flaky = true;
-                png = await captureStory(page, baseUrl, story, timeoutMs);
+                png = await captureStory(page, baseUrl, story, timeoutMs, padding);
                 hash = sha256(png);
               }
             }

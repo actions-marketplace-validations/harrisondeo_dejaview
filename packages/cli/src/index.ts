@@ -24,6 +24,7 @@ program
   .option('--exclude <glob>', 'story id glob to exclude (repeatable)', collect)
   .option('--verify', 'capture twice and flag stories that differ', false)
   .option('--timeout <ms>', 'per-story timeout', '30000')
+  .option('--crop-padding <px>', 'space kept around cropped component stories', '8')
   .action(async (opts) => {
     const { failures } = await capture({
       storybook: opts.storybook,
@@ -35,6 +36,7 @@ program
       exclude: opts.exclude,
       verify: opts.verify,
       timeoutMs: Number(opts.timeout),
+      cropPadding: Number(opts.cropPadding),
       log: console.log,
     });
     if (failures.length) process.exitCode = 1;

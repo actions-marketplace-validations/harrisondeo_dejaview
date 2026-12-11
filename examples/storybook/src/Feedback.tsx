@@ -1,7 +1,7 @@
-export function Alert({ tone, message }: { tone: 'info' | 'error'; message: string }) {
+export function Alert({ tone, message, width = 320 }: { tone: 'info' | 'error'; message: string; width?: number | 'auto' }) {
   const palette = tone === 'info' ? { bg: '#eff6ff', fg: '#1e40af' } : { bg: '#fef2f2', fg: '#991b1b' };
   return (
-    <div role="alert" style={{ background: palette.bg, color: palette.fg, padding: '10px 14px', borderRadius: 6, width: 320 }}>
+    <div role="alert" style={{ background: palette.bg, color: palette.fg, padding: '10px 14px', borderRadius: 6, width, boxSizing: 'border-box' }}>
       {message}
     </div>
   );
