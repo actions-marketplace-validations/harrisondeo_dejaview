@@ -9,7 +9,10 @@ Done so far:
 - **Phase 2:** the server: Postgres schema, S3 (or local folder) storage, upload
   dedupe, baseline selection per commit, diff worker, approvals carried forward.
 
-Next: the review app (phase 3), then the GitHub App and Action (phase 4).
+- **Phase 3:** the review app: GitHub sign-in, repo-based permissions, build
+  lists, and a review screen with approve, reject, undo, folder and bulk approve.
+
+Next: the GitHub App and Action (phase 4).
 
 ## Layout
 
@@ -18,6 +21,7 @@ Next: the review app (phase 3), then the GitHub App and Action (phase 4).
 | `packages/core` | Story listing, sharding, hashing, image diff and changed-region detection. Shared by the CLI and (later) the server. |
 | `packages/cli` | The `snapwise` command: `capture`, `compare-local` and `upload`, plus the HTML report. |
 | `packages/server` | API, database schema and migrations, storage, diff worker. |
+| `packages/web` | The review app (React + Vite), served by the server. |
 | `packages/theme` | Shared design tokens (light and dark), base components and icons. |
 | `examples/storybook` | A small React + Vite Storybook for trying changes. |
 | `scripts/demo.sh` | Builds the example twice, captures both and writes a report. |
@@ -76,6 +80,22 @@ npx tsx src/main.ts worker    # diff worker (pg-boss queue in Postgres)
 npx tsx src/main.ts dev       # API + worker in one process, for development
 ```
 
+Review app settings:
+
+```bash
+SESSION_SECRET=...            # long random string; encrypts stored GitHub tokens
+AUTH=github                   # or AUTH=dev for local use: signs you in without GitHub
+GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=...   # the GitHub App's OAuth credentials
+PUBLIC_URL=https://snapwise.example.com         # GitHub callback: $PUBLIC_URL/auth/callback
+```
+
+Build the review app once (`npm run web:build`); the server then serves it at
+`/`. For UI work, run the server with `dev` on port 3000 and `npm run web:dev`
+(Vite on port 5173, proxying `/api` and `/auth` to the server).
+
+Who can do what comes from the GitHub repository linked to the project: write
+access can approve and reject, read access can view, no access sees nothing.
+
 Upload a capture from CI or locally:
 
 ```bash
@@ -101,6 +121,17 @@ How a build is processed:
 
 Server tests use `postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_test` (override with
 `TEST_DATABASE_URL`) and are skipped if it is not reachable.
+
+## Review app
+
+- **Projects:** each project with its latest build.
+- **Builds:** newest first, with status, branch, PR, commit and a result summary.
+- **Review:** changes grouped by Storybook folder, filtered by To review,
+  Approved, Rejected or All, with search. Each story shows side by side,
+  slider or highlight views. Approve (`A`), reject (`R`) and undo (`U`) one
+  story; approve a whole folder or every pending change with a confirm step.
+  After a decision the next story opens. People with read access see the same
+  screens without the review buttons.
 
 ## Report
 

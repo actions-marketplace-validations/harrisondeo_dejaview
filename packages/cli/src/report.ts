@@ -1,29 +1,6 @@
 import { icons, themeCss } from '@snapwise/theme';
 import type { CompareSummary } from './compare-local.ts';
 
-const REPORT_CSS = `
-.sw-sidebar .tools { padding: 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--sw-border); }
-.sw-filters { display: flex; gap: 4px; flex-wrap: wrap; }
-.sw-filters button {
-  height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--sw-border); background: var(--sw-bg);
-  color: var(--sw-text-2); font-size: 12.5px; font-weight: 500; cursor: pointer;
-}
-.sw-filters button[aria-pressed="true"] { background: var(--sw-text); border-color: var(--sw-text); color: var(--sw-bg); }
-.sw-filters .n { opacity: .65; margin-left: 4px; font-variant-numeric: tabular-nums; }
-.sw-list { overflow: auto; flex: 1; padding-bottom: 12px; }
-.sw-storyhead { display: flex; align-items: center; gap: 12px; padding: 14px 20px 10px; border-bottom: 1px solid var(--sw-border); flex-wrap: wrap; }
-.sw-storyhead .path { color: var(--sw-text-3); font-size: 12px; }
-.sw-storyhead h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
-.sw-storyhead .nav { margin-left: auto; display: flex; gap: 4px; align-items: center; }
-.sw-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--sw-border); flex-wrap: wrap; }
-.sw-toolbar label { display: inline-flex; align-items: center; gap: 8px; color: var(--sw-text-2); font-size: 13px; }
-.sw-toolbar .spacer { flex: 1; }
-.sw-pair { display: flex; gap: 24px; align-items: flex-start; }
-.sw-slider-range { display: block; margin-bottom: 10px; }
-.sw-hints { display: flex; gap: 14px; padding: 8px 20px; border-top: 1px solid var(--sw-border); color: var(--sw-text-3); font-size: 12px; background: var(--sw-bg); }
-.sw-hints span { display: inline-flex; gap: 5px; align-items: center; }
-.sw-summary { display: flex; gap: 6px; }
-`;
 
 /** A single self-contained HTML page for reviewing a local comparison. */
 export function renderReport(summary: CompareSummary): string {
@@ -37,7 +14,7 @@ export function renderReport(summary: CompareSummary): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Visual changes · Snapwise</title>
 <script>try { const t = localStorage.getItem('sw-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
-<style>${themeCss}${REPORT_CSS}</style>
+<style>${themeCss}</style>
 </head>
 <body>
 <div class="sw-app">

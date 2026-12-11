@@ -1,0 +1,27 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import '@snapwise/theme/theme.css';
+import './app.css';
+import { BuildsPage } from './pages/Builds.tsx';
+import { ProjectsPage } from './pages/Projects.tsx';
+import { ReviewPage } from './pages/Review.tsx';
+import { EmptyState } from './components/ui.tsx';
+import { Shell } from './components/Shell.tsx';
+
+function NotFound() {
+  return <Shell><EmptyState title="Page not found">Check the link, or go back to the projects list.</EmptyState></Shell>;
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<ProjectsPage />} />
+        <Route path="/projects/:id" element={<BuildsPage />} />
+        <Route path="/builds/:id" element={<ReviewPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </BrowserRouter>
+  </StrictMode>,
+);
