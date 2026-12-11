@@ -1,0 +1,23 @@
+{
+  "name": "visual-tests",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "vt": "tsx packages/cli/src/index.ts",
+    "demo": "bash scripts/demo.sh",
+    "storybook": "npm run storybook -w examples/storybook"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

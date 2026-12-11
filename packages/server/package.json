@@ -1,0 +1,28 @@
+{
+  "name": "@vt/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "dev": "tsx watch src/main.ts api",
+    "start:api": "tsx src/main.ts api",
+    "start:worker": "tsx src/main.ts worker"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
+    "@hono/node-server": "^2.1.11",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.1",
+    "pg-boss": "^12.41.0",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
+  }
+}

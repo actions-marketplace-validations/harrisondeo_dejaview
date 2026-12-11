@@ -1,0 +1,16 @@
+{
+  "name": "@vt/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "vt": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "playwright-core": "1.63.0"
+  }
+}

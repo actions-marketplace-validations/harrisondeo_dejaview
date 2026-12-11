@@ -1,0 +1,110 @@
+#!/usr/bin/env -S npx tsx
+import { Command } from 'commander';
+import { parseShard } from '@vt/core';
+import { capture, parseViewports } from './capture.ts';
+import { compareLocal } from './compare-local.ts';
+import { gitInfo } from './git.ts';
+import { upload } from './upload.ts';
+
+const program = new Command();
+program.name('vt').description('Visual tests for Storybook');
+program.showHelpAfterError();
+
+const collect = (value: string, previous: string[] = []) => [...previous, value];
+
+program
+  .command('capture')
+  .description('Screenshot every story of a Storybook build folder or URL')
+  .requiredOption('-s, --storybook <dirOrUrl>', 'Storybook build folder (storybook-static) or URL')
+  .option('-o, --out <dir>', 'output folder', '.vt/capture')
+  .option('--viewports <list>', 'comma-separated WIDTHxHEIGHT list', '1280x800')
+  .option('-c, --concurrency <n>', 'pages in parallel', '8')
+  .option('--shard <i/n>', 'only capture shard i of n, e.g. 1/4')
+  .option('--include <glob>', 'story id glob to include (repeatable)', collect)
+  .option('--exclude <glob>', 'story id glob to exclude (repeatable)', collect)
+  .option('--verify', 'capture twice and flag stories that differ', false)
+  .option('--timeout <ms>', 'per-story timeout', '30000')
+  .action(async (opts) => {
+    const { failures } = await capture({
+      storybook: opts.storybook,
+      outDir: opts.out,
+      viewports: parseViewports(opts.viewports),
+      concurrency: Number(opts.concurrency),
+      shard: opts.shard ? parseShard(opts.shard) : undefined,
+      include: opts.include,
+      exclude: opts.exclude,
+      verify: opts.verify,
+      timeoutMs: Number(opts.timeout),
+      log: console.log,
+    });
+    if (failures.length) process.exitCode = 1;
+  });
+
+program
+  .command('compare-local')
+  .description('Compare two capture folders and write an HTML review report')
+  .requiredOption('--base <dir>', 'baseline capture folder')
+  .requiredOption('--head <dir>', 'new capture folder')
+  .option('-o, --out <dir>', 'report folder', '.vt/report')
+  .option('--threshold <n>', 'colour threshold 0..1', '0.1')
+  .option('--min-changed-percent <n>', 'ignore changes below this percent of pixels', '0')
+  .option('--fail-on-changes', 'exit with code 1 if anything changed', false)
+  .action(async (opts) => {
+    const summary = await compareLocal({
+      baseDir: opts.base,
+      headDir: opts.head,
+      outDir: opts.out,
+      threshold: Number(opts.threshold),
+      minChangedPercent: Number(opts.minChangedPercent),
+      log: console.log,
+    });
+    console.log(`Report: ${opts.out}/index.html`);
+    if (opts.failOnChanges && summary.changed + summary.new + summary.removed > 0) process.exitCode = 1;
+  });
+
+program
+  .command('upload')
+  .description('Upload a capture folder to the visual tests server')
+  .option('-d, --dir <dir>', 'capture folder', '.vt/capture')
+  .option('--api-url <url>', 'server URL (or VT_API_URL)', process.env.VT_API_URL)
+  .option('--token <token>', 'project CI token (or VT_TOKEN)', process.env.VT_TOKEN)
+  .option('--commit <sha>', 'commit SHA (default: git HEAD)')
+  .option('--branch <name>', 'branch name (default: current git branch)')
+  .option('--pr <number>', 'pull request number')
+  .option('--base-branch <name>', 'base branch for finding the merge-base', 'main')
+  .option('--ancestors <list>', 'comma-separated ancestor SHAs, nearest first (default: from git)')
+  .option('--build-key <key>', 'same value for every shard of one CI run (default: commit SHA + time)')
+  .option('--shard <i/n>', 'which shard this upload is, e.g. 1/4', '1/1')
+  .option('--storybook-url <url>', 'where this Storybook build is deployed, for links')
+  .option('--wait', 'wait for the result and print it', false)
+  .action(async (opts) => {
+    if (!opts.apiUrl) throw new Error('Set --api-url or VT_API_URL');
+    if (!opts.token) throw new Error('Set --token or VT_TOKEN');
+    const needsGit = !opts.commit || !opts.branch || opts.ancestors === undefined;
+    let fromGit: ReturnType<typeof gitInfo> | null = null;
+    if (needsGit) {
+      try {
+        fromGit = gitInfo({ baseBranch: opts.baseBranch });
+      } catch {
+        throw new Error('Not in a git repository: pass --commit, --branch and --ancestors');
+      }
+    }
+    const commitSha = opts.commit ?? fromGit!.commitSha;
+    const result = await upload({
+      dir: opts.dir,
+      apiUrl: opts.apiUrl,
+      token: opts.token,
+      commitSha,
+      branch: opts.branch ?? fromGit!.branch,
+      prNumber: opts.pr ? Number(opts.pr) : undefined,
+      ancestors: opts.ancestors !== undefined ? String(opts.ancestors).split(',').filter(Boolean) : fromGit!.ancestors,
+      buildKey: opts.buildKey ?? `${commitSha}-${Date.now()}`,
+      shard: parseShard(opts.shard),
+      storybookUrl: opts.storybookUrl,
+      wait: opts.wait,
+      log: console.log,
+    });
+    if (result.status === 'failed') process.exitCode = 1;
+  });
+
+await program.parseAsync();

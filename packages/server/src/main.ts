@@ -1,0 +1,72 @@
+import { serve } from '@hono/node-server';
+import { createApp } from './app.ts';
+import { createProject } from './auth.ts';
+import { processBuildDiffs, type Services } from './builds.ts';
+import { loadConfig } from './config.ts';
+import { connect, runMigrations } from './db/client.ts';
+import { InlineQueue, PgBossQueue } from './queue.ts';
+
+const usage = `Usage: tsx src/main.ts <command>
+  migrate                                   run database migrations
+  create-project <name> [repo] [branch]     create a project and print its CI token
+  api                                       run the HTTP API
+  worker                                    run the diff worker
+  dev                                       API and diff worker in one process (development)`;
+
+async function main(): Promise<void> {
+  const [command, ...args] = process.argv.slice(2);
+  const config = loadConfig();
+
+  if (command === 'migrate') {
+    await runMigrations(config.databaseUrl);
+    console.log('Migrations applied');
+    return;
+  }
+
+  const { db, close } = connect(config.databaseUrl);
+
+  if (command === 'create-project') {
+    const [name, repo, branch] = args;
+    if (!name) throw new Error(usage);
+    const { project, token } = await createProject(db, { name, repo, defaultBranch: branch });
+    console.log(`Project ${project.name} (${project.id})\nCI token (shown once): ${token}`);
+    await close();
+    return;
+  }
+
+  if (command === 'api' || command === 'worker') {
+    const queue = new PgBossQueue(config.databaseUrl);
+    await queue.start();
+    const svc: Services = { db, storage: config.storage, queue };
+    if (command === 'worker') {
+      await queue.work((buildId) => processBuildDiffs(svc, buildId));
+      console.log('Diff worker running');
+    } else {
+      serve({ fetch: createApp(svc).fetch, port: config.port });
+      console.log(`API listening on ${config.publicUrl}`);
+    }
+    const shutdown = async () => { await queue.stop(); await close(); process.exit(0); };
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+    return;
+  }
+
+  if (command === 'dev') {
+    await runMigrations(config.databaseUrl);
+    const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined } };
+    const queue = new InlineQueue((buildId) => processBuildDiffs(svc, buildId));
+    svc.queue = queue;
+    serve({ fetch: createApp(svc).fetch, port: config.port });
+    console.log(`Dev API + worker listening on ${config.publicUrl}`);
+    return;
+  }
+
+  console.log(usage);
+  process.exitCode = command ? 1 : 0;
+  await close();
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

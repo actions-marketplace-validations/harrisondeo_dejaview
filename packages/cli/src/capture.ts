@@ -1,0 +1,170 @@
+import { mkdir, writeFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium, type BrowserContext, type Page } from 'playwright-core';
+import { PNG } from 'pngjs';
+import {
+  fetchStoryIndex, filterStories, shardStories, sha256,
+  type CaptureManifest, type SnapshotRecord, type StoryEntry, type Viewport,
+} from '@vt/core';
+import { serveStatic } from './serve.ts';
+
+export interface CaptureOptions {
+  /** A Storybook build folder or a URL. */
+  storybook: string;
+  outDir: string;
+  viewports: Viewport[];
+  concurrency?: number;
+  shard?: { index: number; total: number };
+  include?: string[];
+  exclude?: string[];
+  verify?: boolean;
+  timeoutMs?: number;
+  /** Fixed time for Date.now() and new Date() in stories. */
+  fixedTime?: string;
+  log?: (msg: string) => void;
+}
+
+export interface CaptureFailure {
+  storyId: string;
+  viewport: string;
+  error: string;
+}
+
+export interface CaptureResult {
+  manifest: CaptureManifest;
+  failures: CaptureFailure[];
+}
+
+/** CSS that stops animations, transitions and the blinking caret. */
+const STABILISE_CSS = `
+*, *::before, *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  caret-color: transparent !important;
+  scroll-behavior: auto !important;
+}`;
+
+export function parseViewports(value: string): Viewport[] {
+  return value.split(',').map((part) => {
+    const m = /^\s*(\d+)x(\d+)\s*$/.exec(part);
+    if (!m) throw new Error(`Viewport must look like "1280x800", got "${part}"`);
+    return { name: `${m[1]}x${m[2]}`, width: Number(m[1]), height: Number(m[2]) };
+  });
+}
+
+export function snapshotKey(storyId: string, viewport: string): string {
+  return `${storyId}__${viewport}`;
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  return (await stat(path).catch(() => null))?.isDirectory() ?? false;
+}
+
+async function captureStory(page: Page, baseUrl: string, story: StoryEntry, timeoutMs: number): Promise<Buffer> {
+  const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`;
+  await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
+  const state = await page.waitForFunction(
+    () => {
+      if (document.body.classList.contains('sb-show-errordisplay')) return 'error';
+      const root = document.querySelector('#storybook-root') ?? document.querySelector('#root');
+      return root && root.childElementCount > 0 ? 'ready' : false;
+    },
+    undefined,
+    { timeout: timeoutMs },
+  );
+  if ((await state.jsonValue()) === 'error') {
+    const text = await page.locator('#error-message, .sb-errordisplay').first().innerText({ timeout: 1000 }).catch(() => '');
+    throw new Error(`Story failed to render${text ? `: ${text.trim().slice(0, 300)}` : ''}`);
+  }
+  await page.addStyleTag({ content: STABILISE_CSS });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForLoadState('networkidle', { timeout: Math.min(timeoutMs, 5000) }).catch(() => undefined);
+
+  const root = page.locator('#storybook-root, #root').first();
+  const box = await root.boundingBox();
+  if (!box || box.width < 1 || box.height < 1) {
+    // Content is absolutely positioned or a portal: fall back to the full page.
+    return page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
+  }
+  return root.screenshot({ animations: 'disabled', caret: 'hide' });
+}
+
+export async function capture(options: CaptureOptions): Promise<CaptureResult> {
+  const log = options.log ?? (() => undefined);
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const concurrency = Math.max(1, options.concurrency ?? 8);
+  const imagesDir = join(options.outDir, 'images');
+  await mkdir(imagesDir, { recursive: true });
+
+  const server = (await isDirectory(options.storybook)) ? await serveStatic(options.storybook) : null;
+  const baseUrl = (server?.url ?? options.storybook).replace(/\/+$/, '');
+  const browser = await chromium.launch();
+  const snapshots: SnapshotRecord[] = [];
+  const failures: CaptureFailure[] = [];
+
+  try {
+    let stories = filterStories(await fetchStoryIndex(baseUrl), { include: options.include, exclude: options.exclude });
+    if (options.shard) stories = shardStories(stories, options.shard.index, options.shard.total);
+    log(`Capturing ${stories.length} stories x ${options.viewports.length} viewports from ${baseUrl}`);
+
+    for (const viewport of options.viewports) {
+      const context: BrowserContext = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+        timezoneId: 'UTC',
+        locale: 'en-GB',
+        colorScheme: 'light',
+      });
+      await context.clock.setFixedTime(new Date(options.fixedTime ?? '2024-01-01T12:00:00Z'));
+
+      const queue = [...stories];
+      const worker = async () => {
+        const page = await context.newPage();
+        for (let story = queue.shift(); story; story = queue.shift()) {
+          try {
+            let png = await captureStory(page, baseUrl, story, timeoutMs);
+            let hash = sha256(png);
+            let flaky = false;
+            if (options.verify) {
+              const again = await captureStory(page, baseUrl, story, timeoutMs);
+              if (sha256(again) !== hash) {
+                flaky = true;
+                png = await captureStory(page, baseUrl, story, timeoutMs);
+                hash = sha256(png);
+              }
+            }
+            const file = `images/${snapshotKey(story.id, viewport.name)}.png`;
+            await writeFile(join(options.outDir, file), png);
+            const { width, height } = PNG.sync.read(png);
+            snapshots.push({ storyId: story.id, title: story.title, name: story.name, viewport: viewport.name, hash, file, width, height, flaky });
+          } catch (err) {
+            const error = err instanceof Error ? err.message.split('\n')[0] : String(err);
+            failures.push({ storyId: story.id, viewport: viewport.name, error });
+            log(`  failed: ${story.id} @ ${viewport.name}: ${error}`);
+          }
+        }
+        await page.close();
+      };
+      await Promise.all(Array.from({ length: Math.min(concurrency, stories.length || 1) }, worker));
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    await server?.close();
+  }
+
+  snapshots.sort((a, b) => a.storyId.localeCompare(b.storyId) || a.viewport.localeCompare(b.viewport));
+  const manifest: CaptureManifest = {
+    version: 1,
+    storybookUrl: server ? options.storybook : baseUrl,
+    capturedAt: new Date().toISOString(),
+    snapshots,
+  };
+  await writeFile(join(options.outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  log(`Captured ${snapshots.length} snapshots, ${failures.length} failed, ${snapshots.filter((s) => s.flaky).length} flaky`);
+  return { manifest, failures };
+}

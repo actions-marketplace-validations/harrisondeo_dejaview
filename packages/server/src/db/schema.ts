@@ -1,0 +1,116 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid,
+} from 'drizzle-orm/pg-core';
+
+export const buildStatus = pgEnum('build_status', [
+  'uploading', // shards still uploading
+  'diffing', // all shards in, diff job queued or running
+  'passed', // no changes
+  'changes', // changes waiting for review
+  'approved', // every change approved
+  'rejected', // at least one change rejected
+  'failed', // processing error
+]);
+
+export const diffKind = pgEnum('diff_kind', ['changed', 'new', 'removed']);
+export const decision = pgEnum('decision', ['pending', 'approved', 'rejected']);
+
+export const project = pgTable('project', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  repo: text('repo'),
+  defaultBranch: text('default_branch').notNull().default('main'),
+  tokenHash: text('token_hash').notNull().unique(),
+  threshold: real('threshold').notNull().default(0.1),
+  minChangedPercent: real('min_changed_percent').notNull().default(0),
+  githubInstallationId: integer('github_installation_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const build = pgTable('build', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  number: integer('number').notNull(),
+  buildKey: text('build_key').notNull(),
+  commitSha: text('commit_sha').notNull(),
+  branch: text('branch').notNull(),
+  prNumber: integer('pr_number'),
+  ancestors: text('ancestors').array().notNull().default(sql`'{}'::text[]`),
+  baseBuildId: uuid('base_build_id'),
+  status: buildStatus('status').notNull().default('uploading'),
+  shardTotal: integer('shard_total').notNull().default(1),
+  shardsCompleted: integer('shards_completed').array().notNull().default(sql`'{}'::int[]`),
+  storybookUrl: text('storybook_url'),
+  checkRunId: text('check_run_id'),
+  error: text('error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+}, (t) => [
+  uniqueIndex('build_project_key').on(t.projectId, t.buildKey),
+  uniqueIndex('build_project_number').on(t.projectId, t.number),
+  index('build_project_commit').on(t.projectId, t.commitSha),
+  index('build_project_pr').on(t.projectId, t.prNumber),
+]);
+
+/** One stored PNG, addressed by its SHA-256. Shared by every snapshot that has the same pixels. */
+export const image = pgTable('image', {
+  hash: text('hash').primaryKey(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const snapshot = pgTable('snapshot', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  buildId: uuid('build_id').notNull().references(() => build.id, { onDelete: 'cascade' }),
+  storyId: text('story_id').notNull(),
+  title: text('title').notNull(),
+  name: text('name').notNull(),
+  viewport: text('viewport').notNull(),
+  imageHash: text('image_hash').notNull().references(() => image.hash),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  flaky: boolean('flaky').notNull().default(false),
+}, (t) => [uniqueIndex('snapshot_build_story_viewport').on(t.buildId, t.storyId, t.viewport)]);
+
+export interface Region { x: number; y: number; width: number; height: number }
+
+/** Only snapshots that differ from the base get a row; unchanged ones are counted, not stored. */
+export const diff = pgTable('diff', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  buildId: uuid('build_id').notNull().references(() => build.id, { onDelete: 'cascade' }),
+  storyId: text('story_id').notNull(),
+  title: text('title').notNull(),
+  name: text('name').notNull(),
+  viewport: text('viewport').notNull(),
+  kind: diffKind('kind').notNull(),
+  baseHash: text('base_hash'),
+  headHash: text('head_hash'),
+  compared: boolean('compared').notNull().default(false),
+  changedPercent: real('changed_percent').notNull().default(0),
+  regions: jsonb('regions').$type<Region[]>().notNull().default([]),
+  width: integer('width'),
+  height: integer('height'),
+  decision: decision('decision').notNull().default('pending'),
+  autoApproved: boolean('auto_approved').notNull().default(false),
+  decidedBy: text('decided_by'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+}, (t) => [
+  uniqueIndex('diff_build_story_viewport').on(t.buildId, t.storyId, t.viewport),
+  index('diff_story_head').on(t.storyId, t.viewport, t.headHash),
+]);
+
+export const review = pgTable('review', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  diffId: uuid('diff_id').notNull().references(() => diff.id, { onDelete: 'cascade' }),
+  decision: decision('decision').notNull(),
+  userLogin: text('user_login').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Project = typeof project.$inferSelect;
+export type Build = typeof build.$inferSelect;
+export type Snapshot = typeof snapshot.$inferSelect;
+export type Diff = typeof diff.$inferSelect;
+export type BuildStatus = Build['status'];
