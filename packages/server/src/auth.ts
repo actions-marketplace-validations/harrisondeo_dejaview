@@ -13,7 +13,7 @@ export interface NewProject {
 
 /** Create a project and return its CI token. The token is shown once; only its hash is stored. */
 export async function createProject(db: Db, input: NewProject): Promise<{ project: Project; token: string }> {
-  const token = `vt_${randomBytes(24).toString('base64url')}`;
+  const token = `sw_${randomBytes(24).toString('base64url')}`;
   const [row] = await db.insert(project).values({
     name: input.name,
     repo: input.repo ?? null,

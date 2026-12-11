@@ -1,5 +1,5 @@
 {
-  "name": "visual-tests",
+  "name": "snapwise",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -9,7 +9,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "vt": "tsx packages/cli/src/index.ts",
+    "snapwise": "tsx packages/cli/src/index.ts",
     "demo": "bash scripts/demo.sh",
     "storybook": "npm run storybook -w examples/storybook"
   },

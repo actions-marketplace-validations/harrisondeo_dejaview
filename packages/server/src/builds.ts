@@ -1,5 +1,5 @@
 import { and, count, eq, inArray, ne, sql } from 'drizzle-orm';
-import { compareImages } from '@vt/core';
+import { compareImages } from '@snapwise/core';
 import type { Db } from './db/client.ts';
 import { build, diff, image, project, review, snapshot, type Build, type Diff, type Project } from './db/schema.ts';
 import { ACCEPTED, selectBaseBuild, statusFromDecisions } from './baseline.ts';
@@ -317,19 +317,30 @@ export async function recomputeStatus(svc: Services, buildId: string): Promise<B
 
 const REVIEWABLE = ['changes', 'approved', 'rejected'] as const;
 
+export type ReviewTarget = string[] | 'all-pending' | { folder: string };
+
+/**
+ * Approve, reject, or undo (back to pending) diffs of a build. Targets: a list
+ * of diff ids, every pending diff, or every pending diff in a Storybook folder
+ * (a title and the titles under it).
+ */
 export async function reviewDiffs(
-  svc: Services, buildId: string, diffIds: string[] | 'all-pending', decisionValue: 'approved' | 'rejected', user: string,
+  svc: Services, buildId: string, diffIds: ReviewTarget, decisionValue: 'approved' | 'rejected' | 'pending', user: string,
 ): Promise<Build> {
   const [b] = await svc.db.select().from(build).where(eq(build.id, buildId));
   if (!b) throw new HttpError(404, 'Build not found');
   if (!(REVIEWABLE as readonly string[]).includes(b.status)) throw new HttpError(409, `Build is ${b.status}; nothing to review`);
   const target = diffIds === 'all-pending'
     ? and(eq(diff.buildId, b.id), eq(diff.decision, 'pending'))
-    : and(eq(diff.buildId, b.id), inArray(diff.id, diffIds), eq(diff.autoApproved, false));
+    : Array.isArray(diffIds)
+      ? and(eq(diff.buildId, b.id), inArray(diff.id, diffIds), eq(diff.autoApproved, false))
+      : and(eq(diff.buildId, b.id), eq(diff.decision, 'pending'),
+        sql`(${diff.title} = ${diffIds.folder} or ${diff.title} like ${diffIds.folder.replace(/[\\%_]/g, '\\$&') + '/%'})`);
+  const pendingNow = decisionValue === 'pending';
   const updated: Diff[] = await svc.db.update(diff)
-    .set({ decision: decisionValue, decidedBy: user, decidedAt: new Date() })
+    .set({ decision: decisionValue, decidedBy: pendingNow ? null : user, decidedAt: pendingNow ? null : new Date() })
     .where(target).returning();
-  if (diffIds !== 'all-pending' && updated.length !== new Set(diffIds).size) {
+  if (Array.isArray(diffIds) && updated.length !== new Set(diffIds).size) {
     throw new HttpError(400, 'Some diffs are not in this build or cannot be reviewed');
   }
   if (updated.length) {

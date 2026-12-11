@@ -1,13 +1,13 @@
 #!/usr/bin/env -S npx tsx
 import { Command } from 'commander';
-import { parseShard } from '@vt/core';
+import { parseShard } from '@snapwise/core';
 import { capture, parseViewports } from './capture.ts';
 import { compareLocal } from './compare-local.ts';
 import { gitInfo } from './git.ts';
 import { upload } from './upload.ts';
 
 const program = new Command();
-program.name('vt').description('Visual tests for Storybook');
+program.name('snapwise').description('Snapwise: visual tests for Storybook');
 program.showHelpAfterError();
 
 const collect = (value: string, previous: string[] = []) => [...previous, value];
@@ -16,7 +16,7 @@ program
   .command('capture')
   .description('Screenshot every story of a Storybook build folder or URL')
   .requiredOption('-s, --storybook <dirOrUrl>', 'Storybook build folder (storybook-static) or URL')
-  .option('-o, --out <dir>', 'output folder', '.vt/capture')
+  .option('-o, --out <dir>', 'output folder', '.snapwise/capture')
   .option('--viewports <list>', 'comma-separated WIDTHxHEIGHT list', '1280x800')
   .option('-c, --concurrency <n>', 'pages in parallel', '8')
   .option('--shard <i/n>', 'only capture shard i of n, e.g. 1/4')
@@ -45,7 +45,7 @@ program
   .description('Compare two capture folders and write an HTML review report')
   .requiredOption('--base <dir>', 'baseline capture folder')
   .requiredOption('--head <dir>', 'new capture folder')
-  .option('-o, --out <dir>', 'report folder', '.vt/report')
+  .option('-o, --out <dir>', 'report folder', '.snapwise/report')
   .option('--threshold <n>', 'colour threshold 0..1', '0.1')
   .option('--min-changed-percent <n>', 'ignore changes below this percent of pixels', '0')
   .option('--fail-on-changes', 'exit with code 1 if anything changed', false)
@@ -65,9 +65,9 @@ program
 program
   .command('upload')
   .description('Upload a capture folder to the visual tests server')
-  .option('-d, --dir <dir>', 'capture folder', '.vt/capture')
-  .option('--api-url <url>', 'server URL (or VT_API_URL)', process.env.VT_API_URL)
-  .option('--token <token>', 'project CI token (or VT_TOKEN)', process.env.VT_TOKEN)
+  .option('-d, --dir <dir>', 'capture folder', '.snapwise/capture')
+  .option('--api-url <url>', 'server URL (or SNAPWISE_API_URL)', process.env.SNAPWISE_API_URL)
+  .option('--token <token>', 'project CI token (or SNAPWISE_TOKEN)', process.env.SNAPWISE_TOKEN)
   .option('--commit <sha>', 'commit SHA (default: git HEAD)')
   .option('--branch <name>', 'branch name (default: current git branch)')
   .option('--pr <number>', 'pull request number')
@@ -78,8 +78,8 @@ program
   .option('--storybook-url <url>', 'where this Storybook build is deployed, for links')
   .option('--wait', 'wait for the result and print it', false)
   .action(async (opts) => {
-    if (!opts.apiUrl) throw new Error('Set --api-url or VT_API_URL');
-    if (!opts.token) throw new Error('Set --token or VT_TOKEN');
+    if (!opts.apiUrl) throw new Error('Set --api-url or SNAPWISE_API_URL');
+    if (!opts.token) throw new Error('Set --token or SNAPWISE_TOKEN');
     const needsGit = !opts.commit || !opts.branch || opts.ancestors === undefined;
     let fromGit: ReturnType<typeof gitInfo> | null = null;
     if (needsGit) {

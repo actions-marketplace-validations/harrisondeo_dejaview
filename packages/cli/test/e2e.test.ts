@@ -62,7 +62,7 @@ describe('capture and compare-local (real Chromium)', () => {
   let work: string;
 
   beforeAll(async () => {
-    work = await mkdtemp(join(tmpdir(), 'vt-e2e-'));
+    work = await mkdtemp(join(tmpdir(), 'sw-e2e-'));
     await writeFakeStorybook(join(work, 'sb-a'), 'a');
     await writeFakeStorybook(join(work, 'sb-b'), 'b');
   });

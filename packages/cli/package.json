@@ -1,10 +1,10 @@
 {
-  "name": "@vt/cli",
+  "name": "@snapwise/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "bin": {
-    "vt": "./src/index.ts"
+    "snapwise": "./src/index.ts"
   },
   "exports": {
     ".": "./src/index.ts"

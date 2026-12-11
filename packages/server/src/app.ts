@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Hono, type Context } from 'hono';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { z, ZodError } from 'zod';
 import { projectForToken } from './auth.ts';
 import {
@@ -6,6 +9,7 @@ import {
 } from './builds.ts';
 import type { Project } from './db/schema.ts';
 import { HttpError } from './errors.ts';
+import { createReviewApi, type ReviewApiOptions } from './review-api.ts';
 import { FsStorage } from './storage.ts';
 
 type Env = { Variables: { project: Project } };
@@ -46,7 +50,14 @@ async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer
   return schema.parse(json);
 }
 
-export function createApp(svc: Services): Hono<Env> {
+export interface AppOptions {
+  /** Sign-in and the review app's JSON API. Off when not given. */
+  review?: ReviewApiOptions;
+  /** Built review app (packages/web/dist) to serve at /. */
+  webDir?: string;
+}
+
+export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
   const app = new Hono<Env>();
 
   app.onError((err, c) => {
@@ -114,6 +125,24 @@ export function createApp(svc: Services): Hono<Env> {
       if (!storage.verify('get', key, c.req.query('exp'), c.req.query('sig'))) throw new HttpError(403, 'Bad or expired signature');
       if (!(await storage.exists(key))) throw new HttpError(404, 'Not found');
       return c.body(new Uint8Array(await storage.get(key)), 200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' });
+    });
+  }
+
+  if (options.review) {
+    const { auth, api } = createReviewApi(svc, options.review);
+    app.route('/auth', auth);
+    app.route('/api', api);
+  }
+
+  // The review app: static files, and index.html for client-side routes.
+  if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {
+    const webDir = options.webDir;
+    const indexHtml = readFileSync(join(webDir, 'index.html'), 'utf8');
+    app.use('/assets/*', serveStatic({ root: webDir, onFound: (_p, c) => { c.header('cache-control', 'public, max-age=31536000, immutable'); } }));
+    app.get('/favicon.svg', serveStatic({ root: webDir }));
+    app.get('*', (c) => {
+      if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/auth/')) throw new HttpError(404, 'Not found');
+      return c.html(indexHtml);
     });
   }
 

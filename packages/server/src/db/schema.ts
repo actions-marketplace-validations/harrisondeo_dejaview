@@ -114,3 +114,17 @@ export type Build = typeof build.$inferSelect;
 export type Snapshot = typeof snapshot.$inferSelect;
 export type Diff = typeof diff.$inferSelect;
 export type BuildStatus = Build['status'];
+
+/** A signed-in person. The cookie holds only the random id. */
+export const session = pgTable('session', {
+  id: text('id').primaryKey(),
+  userLogin: text('user_login').notNull(),
+  userName: text('user_name'),
+  avatarUrl: text('avatar_url'),
+  /** GitHub user token, used to check repo permissions. Null in dev auth. */
+  githubToken: text('github_token'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (t) => [index('session_expires').on(t.expiresAt)]);
+
+export type Session = typeof session.$inferSelect;

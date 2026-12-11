@@ -1,4 +1,4 @@
-# visual-tests
+# Snapwise
 
 Self-hosted visual regression testing for Storybook: a Chromatic replacement we own.
 
@@ -16,7 +16,7 @@ Next: the review app (phase 3), then the GitHub App and Action (phase 4).
 | Path | What it is |
 | --- | --- |
 | `packages/core` | Story listing, sharding, hashing, image diff and changed-region detection. Shared by the CLI and (later) the server. |
-| `packages/cli` | The `vt` command: `capture`, `compare-local` and `upload`, plus the HTML report. |
+| `packages/cli` | The `snapwise` command: `capture`, `compare-local` and `upload`, plus the HTML report. |
 | `packages/server` | API, database schema and migrations, storage, diff worker. |
 | `packages/theme` | Shared design tokens (light and dark), base components and icons. |
 | `examples/storybook` | A small React + Vite Storybook for trying changes. |
@@ -27,7 +27,7 @@ Next: the review app (phase 3), then the GitHub App and Action (phase 4).
 ```bash
 npm install
 npm test            # unit tests + end-to-end capture test with real Chromium
-npm run demo        # then open .vt/demo/report/index.html
+npm run demo        # then open .snapwise/demo/report/index.html
 ```
 
 `npm run demo` builds the example Storybook as variant `a` (baseline) and
@@ -39,8 +39,8 @@ To try your own change, edit a component in `examples/storybook/src` and run:
 
 ```bash
 (cd examples/storybook && npx storybook build -o storybook-static-mine --quiet)
-npm run vt -- capture -s examples/storybook/storybook-static-mine -o .vt/mine --viewports 375x667,1280x800
-npm run vt -- compare-local --base .vt/demo/base --head .vt/mine -o .vt/mine-report
+npm run snapwise -- capture -s examples/storybook/storybook-static-mine -o .snapwise/mine --viewports 375x667,1280x800
+npm run snapwise -- compare-local --base .snapwise/demo/base --head .snapwise/mine -o .snapwise/mine-report
 ```
 
 `npm run storybook` starts the example in dev mode on port 6006.
@@ -48,11 +48,11 @@ npm run vt -- compare-local --base .vt/demo/base --head .vt/mine -o .vt/mine-rep
 ## CLI
 
 ```bash
-vt capture -s <storybook-static folder or URL> -o <out dir> \
+snapwise capture -s <storybook-static folder or URL> -o <out dir> \
   [--viewports 375x667,1280x800] [--concurrency 8] [--shard 1/4] \
   [--include 'button--*'] [--exclude 'legacy-*'] [--verify] [--timeout 30000]
 
-vt compare-local --base <capture dir> --head <capture dir> -o <report dir> \
+snapwise compare-local --base <capture dir> --head <capture dir> -o <report dir> \
   [--threshold 0.1] [--min-changed-percent 0] [--fail-on-changes]
 ```
 
@@ -66,9 +66,9 @@ Needs Postgres 16 and either S3 or a local folder for images.
 
 ```bash
 cd packages/server
-export DATABASE_URL=postgres://vt:vt@127.0.0.1:5432/vt_dev
+export DATABASE_URL=postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_dev
 # S3 (production):  STORAGE=s3 S3_BUCKET=... AWS_REGION=...   (AWS credentials from the usual chain)
-# Local folder:     STORAGE=fs FS_STORAGE_DIR=../../.vt/storage SIGNING_SECRET=change-me
+# Local folder:     STORAGE=fs FS_STORAGE_DIR=../../.snapwise/storage SIGNING_SECRET=change-me
 npx tsx src/main.ts migrate
 npx tsx src/main.ts create-project web acme/web main   # prints the CI token once
 npx tsx src/main.ts api       # HTTP API on PORT (default 3000)
@@ -79,8 +79,8 @@ npx tsx src/main.ts dev       # API + worker in one process, for development
 Upload a capture from CI or locally:
 
 ```bash
-export VT_API_URL=http://localhost:3000 VT_TOKEN=vt_...
-npm run vt -- upload -d .vt/capture --pr 12 --wait
+export SNAPWISE_API_URL=http://localhost:3000 SNAPWISE_TOKEN=sw_...
+npm run snapwise -- upload -d .snapwise/capture --pr 12 --wait
 # outside git, pass --commit, --branch and --ancestors yourself
 ```
 
@@ -99,7 +99,7 @@ How a build is processed:
 5. An approval carries forward to later pushes on the same PR with the same
    pixels, and to the default branch after merge.
 
-Server tests use `postgres://vt:vt@127.0.0.1:5432/vt_test` (override with
+Server tests use `postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_test` (override with
 `TEST_DATABASE_URL`) and are skipped if it is not reachable.
 
 ## Report

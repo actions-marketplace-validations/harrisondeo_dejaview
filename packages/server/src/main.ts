@@ -2,7 +2,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { createProject } from './auth.ts';
 import { processBuildDiffs, type Services } from './builds.ts';
-import { loadConfig } from './config.ts';
+import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations } from './db/client.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 
@@ -12,6 +12,11 @@ const usage = `Usage: tsx src/main.ts <command>
   api                                       run the HTTP API
   worker                                    run the diff worker
   dev                                       API and diff worker in one process (development)`;
+
+const appOptions = (config: Config) => ({
+  review: { auth: config.auth, cipher: config.cipher, publicUrl: config.publicUrl },
+  webDir: config.webDir,
+});
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
@@ -42,7 +47,7 @@ async function main(): Promise<void> {
       await queue.work((buildId) => processBuildDiffs(svc, buildId));
       console.log('Diff worker running');
     } else {
-      serve({ fetch: createApp(svc).fetch, port: config.port });
+      serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });
       console.log(`API listening on ${config.publicUrl}`);
     }
     const shutdown = async () => { await queue.stop(); await close(); process.exit(0); };
@@ -56,8 +61,8 @@ async function main(): Promise<void> {
     const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined } };
     const queue = new InlineQueue((buildId) => processBuildDiffs(svc, buildId));
     svc.queue = queue;
-    serve({ fetch: createApp(svc).fetch, port: config.port });
-    console.log(`Dev API + worker listening on ${config.publicUrl}`);
+    serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });
+    console.log(`Dev API + worker listening on ${config.publicUrl} (auth: ${config.auth.kind})`);
     return;
   }
 

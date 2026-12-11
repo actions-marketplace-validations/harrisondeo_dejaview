@@ -1,0 +1,204 @@
+import { randomBytes } from 'node:crypto';
+import { and, count, desc, eq, inArray, lt } from 'drizzle-orm';
+import { Hono, type Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { z } from 'zod';
+import { buildCounts, reviewDiffs, type BuildCounts, type Services } from './builds.ts';
+import { build, diff, project, snapshot, type Build, type Project, type Session } from './db/schema.ts';
+import { HttpError } from './errors.ts';
+import { createSession, deleteSession, findSession, type AuthProvider, type Permission, type TokenCipher } from './session.ts';
+import { keys } from './storage.ts';
+
+export interface ReviewApiOptions {
+  auth: AuthProvider;
+  cipher: TokenCipher;
+  publicUrl: string;
+  /** Set Secure on cookies (true when PUBLIC_URL is https). */
+  secureCookies?: boolean;
+}
+
+type Env = { Variables: { session: Session } };
+
+const SESSION_COOKIE = 'sw_session';
+const STATE_COOKIE = 'sw_oauth_state';
+
+export interface BuildSummary {
+  id: string;
+  number: number;
+  status: Build['status'];
+  commitSha: string;
+  branch: string;
+  prNumber: number | null;
+  createdAt: Date;
+  completedAt: Date | null;
+  counts: BuildCounts;
+}
+
+async function countsFor(svc: Services, builds: Build[]): Promise<Map<string, BuildCounts>> {
+  const ids = builds.map((b) => b.id);
+  const out = new Map<string, BuildCounts>(ids.map((id) => [id, { snapshots: 0, changed: 0, new: 0, removed: 0, pending: 0, approved: 0, rejected: 0 }]));
+  if (!ids.length) return out;
+  const snaps = await svc.db.select({ buildId: snapshot.buildId, n: count() }).from(snapshot)
+    .where(inArray(snapshot.buildId, ids)).groupBy(snapshot.buildId);
+  for (const r of snaps) out.get(r.buildId)!.snapshots = Number(r.n);
+  const rows = await svc.db.select({ buildId: diff.buildId, kind: diff.kind, decision: diff.decision, auto: diff.autoApproved, n: count() })
+    .from(diff).where(inArray(diff.buildId, ids)).groupBy(diff.buildId, diff.kind, diff.decision, diff.autoApproved);
+  for (const r of rows) {
+    const c = out.get(r.buildId)!;
+    const n = Number(r.n);
+    c[r.kind] += n;
+    if (r.decision === 'pending') c.pending += n;
+    else if (r.decision === 'rejected') c.rejected += n;
+    else if (!r.auto) c.approved += n;
+  }
+  return out;
+}
+
+const summary = (b: Build, counts: BuildCounts): BuildSummary => ({
+  id: b.id, number: b.number, status: b.status, commitSha: b.commitSha, branch: b.branch, prNumber: b.prNumber,
+  createdAt: b.createdAt, completedAt: b.completedAt, counts,
+});
+
+const projectView = (p: Project, permission: Permission) => ({
+  id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission,
+});
+
+const reviewBody = z.object({
+  decision: z.enum(['approved', 'rejected', 'pending']),
+  diffIds: z.array(z.string().uuid()).max(10_000).optional(),
+  all: z.boolean().optional(),
+  folder: z.string().min(1).max(500).optional(),
+}).refine((b) => [b.diffIds, b.all, b.folder].filter((x) => x !== undefined && x !== false).length === 1, {
+  message: 'Give exactly one of diffIds, all or folder',
+});
+
+export function createReviewApi(svc: Services, options: ReviewApiOptions): { auth: Hono; api: Hono<Env> } {
+  const { auth: provider, cipher } = options;
+  const callbackUrl = `${options.publicUrl}/auth/callback`;
+  const cookieBase = { path: '/', httpOnly: true, sameSite: 'Lax' as const, secure: options.secureCookies ?? options.publicUrl.startsWith('https://') };
+
+  // Sign in and out.
+  const auth = new Hono();
+  auth.get('/login', (c) => {
+    const state = randomBytes(16).toString('base64url');
+    const next = c.req.query('next');
+    setCookie(c, STATE_COOKIE, JSON.stringify({ state, next: next?.startsWith('/') && !next.startsWith('//') ? next : '/' }), { ...cookieBase, maxAge: 600 });
+    return c.redirect(provider.loginUrl(state, callbackUrl));
+  });
+  auth.get('/callback', async (c) => {
+    const saved = (() => { try { return JSON.parse(getCookie(c, STATE_COOKIE) ?? ''); } catch { return null; } })() as { state: string; next: string } | null;
+    deleteCookie(c, STATE_COOKIE, { path: '/' });
+    const code = c.req.query('code');
+    if (!saved || !code || c.req.query('state') !== saved.state) throw new HttpError(400, 'Sign-in expired or was not started here. Try again.');
+    const user = await provider.handleCallback(code, callbackUrl);
+    const s = await createSession(svc.db, user, cipher);
+    setCookie(c, SESSION_COOKIE, s.id, { ...cookieBase, expires: s.expiresAt });
+    return c.redirect(saved.next);
+  });
+  auth.post('/logout', async (c) => {
+    const id = getCookie(c, SESSION_COOKIE);
+    if (id) await deleteSession(svc.db, id);
+    deleteCookie(c, SESSION_COOKIE, { path: '/' });
+    return c.json({ ok: true });
+  });
+
+  // JSON API for the review app.
+  const api = new Hono<Env>();
+  api.use('*', async (c, next) => {
+    const s = await findSession(svc.db, getCookie(c, SESSION_COOKIE));
+    if (!s) throw new HttpError(401, 'Sign in to continue');
+    // Cross-site form posts cannot set this header, so it blocks CSRF on writes.
+    if (c.req.method !== 'GET' && c.req.header('x-snapwise') !== '1') throw new HttpError(403, 'Missing x-snapwise header');
+    c.set('session', s);
+    await next();
+  });
+
+  const loadProject = async (c: Context<Env>, id: string, need: Permission = 'read') => {
+    const [p] = await svc.db.select().from(project).where(eq(project.id, id));
+    if (!p) throw new HttpError(404, 'Project not found');
+    const permission = await provider.permission(c.get('session'), p);
+    if (permission === 'none') throw new HttpError(404, 'Project not found');
+    if (need === 'write' && permission !== 'write') throw new HttpError(403, 'You need write access to this repository to review');
+    return { project: p, permission };
+  };
+  const loadBuild = async (c: Context<Env>, id: string, need: Permission = 'read') => {
+    if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Build not found');
+    const [b] = await svc.db.select().from(build).where(eq(build.id, id));
+    if (!b) throw new HttpError(404, 'Build not found');
+    return { build: b, ...(await loadProject(c, b.projectId, need)) };
+  };
+
+  api.get('/me', (c) => {
+    const s = c.get('session');
+    return c.json({ login: s.userLogin, name: s.userName, avatarUrl: s.avatarUrl, auth: provider.kind });
+  });
+
+  api.get('/projects', async (c) => {
+    const all = await svc.db.select().from(project).orderBy(project.name);
+    const visible = [];
+    for (const p of all) {
+      const permission = await provider.permission(c.get('session'), p);
+      if (permission === 'none') continue;
+      const [latest] = await svc.db.select().from(build).where(eq(build.projectId, p.id)).orderBy(desc(build.number)).limit(1);
+      const counts = latest ? (await countsFor(svc, [latest])).get(latest.id)! : null;
+      visible.push({ ...projectView(p, permission), latestBuild: latest ? summary(latest, counts!) : null });
+    }
+    return c.json({ projects: visible });
+  });
+
+  api.get('/projects/:id', async (c) => {
+    const { project: p, permission } = await loadProject(c, c.req.param('id'));
+    return c.json({ project: projectView(p, permission) });
+  });
+
+  api.get('/projects/:id/builds', async (c) => {
+    const { project: p } = await loadProject(c, c.req.param('id'));
+    const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 30)));
+    const before = c.req.query('before') ? Number(c.req.query('before')) : undefined;
+    const branch = c.req.query('branch');
+    const rows = await svc.db.select().from(build)
+      .where(and(eq(build.projectId, p.id), before ? lt(build.number, before) : undefined, branch ? eq(build.branch, branch) : undefined))
+      .orderBy(desc(build.number)).limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const counts = await countsFor(svc, page);
+    return c.json({ builds: page.map((b) => summary(b, counts.get(b.id)!)), nextBefore: rows.length > limit ? page.at(-1)!.number : null });
+  });
+
+  api.get('/builds/:id', async (c) => {
+    const { build: b, project: p, permission } = await loadBuild(c, c.req.param('id'));
+    const [base] = b.baseBuildId ? await svc.db.select().from(build).where(eq(build.id, b.baseBuildId)) : [];
+    return c.json({
+      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length },
+      base: base ? { id: base.id, number: base.number, commitSha: base.commitSha, branch: base.branch } : null,
+      project: projectView(p, permission),
+    });
+  });
+
+  api.get('/builds/:id/diffs', async (c) => {
+    const { build: b } = await loadBuild(c, c.req.param('id'));
+    const rows = await svc.db.select().from(diff).where(eq(diff.buildId, b.id)).orderBy(diff.title, diff.name, diff.viewport);
+    const url = (key: string | null) => (key ? svc.storage.presignGet(key) : Promise.resolve(null));
+    const diffs = await Promise.all(rows.map(async (d) => ({
+      id: d.id, storyId: d.storyId, title: d.title, name: d.name, viewport: d.viewport, kind: d.kind,
+      changedPercent: d.changedPercent, regions: d.regions, width: d.width, height: d.height,
+      decision: d.decision, autoApproved: d.autoApproved, decidedBy: d.decidedBy, decidedAt: d.decidedAt,
+      urls: {
+        base: await url(d.baseHash ? keys.image(d.baseHash) : null),
+        head: await url(d.headHash ? keys.image(d.headHash) : null),
+        diff: await url(d.kind === 'changed' && d.compared ? keys.diff(b.id, d.id) : null),
+        mask: await url(d.kind === 'changed' && d.compared ? keys.mask(b.id, d.id) : null),
+      },
+    })));
+    return c.json({ diffs });
+  });
+
+  api.post('/builds/:id/review', async (c) => {
+    const { build: b } = await loadBuild(c, c.req.param('id'), 'write');
+    const input = reviewBody.parse(await c.req.json().catch(() => ({})));
+    const target = input.diffIds ?? (input.folder ? { folder: input.folder } : 'all-pending' as const);
+    const updated = await reviewDiffs(svc, b.id, target, input.decision, c.get('session').userLogin);
+    return c.json({ build: summary(updated, await buildCounts(svc.db, updated)) });
+  });
+
+  return { auth, api };
+}

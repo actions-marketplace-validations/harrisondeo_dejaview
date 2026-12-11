@@ -5,7 +5,7 @@ export const themeCss = readFileSync(new URL('./theme.css', import.meta.url), 'u
 
 /** Stroke icons, 16px, using currentColor. */
 export const icons = {
-  logo: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="3" fill="var(--vt-accent)"/><rect x="9" y="9" width="12" height="12" rx="3" fill="var(--vt-accent)" fill-opacity=".35" stroke="var(--vt-accent)" stroke-width="1.5"/></svg>',
+  logo: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="3" fill="var(--sw-accent)"/><rect x="9" y="9" width="12" height="12" rx="3" fill="var(--sw-accent)" fill-opacity=".35" stroke="var(--sw-accent)" stroke-width="1.5"/></svg>',
   sideBySide: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="2.75" width="5.5" height="10.5" rx="1.5"/><rect x="8.75" y="2.75" width="5.5" height="10.5" rx="1.5"/></svg>',
   slider: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><path d="M8 1v14"/><path d="M5.5 8h-2M12.5 8h-2" stroke-linecap="round"/></svg>',
   highlight: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><rect x="5" y="5.5" width="5" height="4" rx=".75" stroke-dasharray="1.5 1.25"/></svg>',

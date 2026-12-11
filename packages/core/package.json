@@ -1,5 +1,5 @@
 {
-  "name": "@vt/core",
+  "name": "@snapwise/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",

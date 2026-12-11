@@ -1,6 +1,6 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { compareImages, type CaptureManifest, type DiffKind, type Region, type SnapshotRecord } from '@vt/core';
+import { compareImages, type CaptureManifest, type DiffKind, type Region, type SnapshotRecord } from '@snapwise/core';
 import { snapshotKey } from './capture.ts';
 import { renderReport } from './report.ts';
 

@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly STORYBOOK_VT_VARIANT?: string;
+  readonly STORYBOOK_SW_VARIANT?: string;
 }

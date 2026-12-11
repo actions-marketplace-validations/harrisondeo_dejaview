@@ -1,5 +1,5 @@
 node_modules/
 dist/
-.vt/
+.snapwise/
 storybook-static/
 storybook-static-*/

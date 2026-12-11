@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CaptureManifest } from '@vt/core';
+import type { CaptureManifest } from '@snapwise/core';
 
 export interface UploadOptions {
   dir: string;

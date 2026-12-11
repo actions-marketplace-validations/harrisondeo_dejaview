@@ -11,7 +11,7 @@ export function Alert({ tone, message }: { tone: 'info' | 'error'; message: stri
 export function Spinner() {
   return (
     <>
-      <style>{'@keyframes vt-spin { to { transform: rotate(360deg); } }'}</style>
+      <style>{'@keyframes sw-spin { to { transform: rotate(360deg); } }'}</style>
       <div
         aria-label="Loading"
         style={{
@@ -20,7 +20,7 @@ export function Spinner() {
           border: '3px solid #e2e2e2',
           borderTopColor: '#2563eb',
           borderRadius: '50%',
-          animation: 'vt-spin 0.8s linear infinite',
+          animation: 'sw-spin 0.8s linear infinite',
         }}
       />
     </>

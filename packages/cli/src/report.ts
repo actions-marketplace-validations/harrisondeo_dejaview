@@ -1,28 +1,28 @@
-import { icons, themeCss } from '@vt/theme';
+import { icons, themeCss } from '@snapwise/theme';
 import type { CompareSummary } from './compare-local.ts';
 
 const REPORT_CSS = `
-.vt-sidebar .tools { padding: 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--vt-border); }
-.vt-filters { display: flex; gap: 4px; flex-wrap: wrap; }
-.vt-filters button {
-  height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--vt-border); background: var(--vt-bg);
-  color: var(--vt-text-2); font-size: 12.5px; font-weight: 500; cursor: pointer;
+.sw-sidebar .tools { padding: 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--sw-border); }
+.sw-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.sw-filters button {
+  height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--sw-border); background: var(--sw-bg);
+  color: var(--sw-text-2); font-size: 12.5px; font-weight: 500; cursor: pointer;
 }
-.vt-filters button[aria-pressed="true"] { background: var(--vt-text); border-color: var(--vt-text); color: var(--vt-bg); }
-.vt-filters .n { opacity: .65; margin-left: 4px; font-variant-numeric: tabular-nums; }
-.vt-list { overflow: auto; flex: 1; padding-bottom: 12px; }
-.vt-storyhead { display: flex; align-items: center; gap: 12px; padding: 14px 20px 10px; border-bottom: 1px solid var(--vt-border); flex-wrap: wrap; }
-.vt-storyhead .path { color: var(--vt-text-3); font-size: 12px; }
-.vt-storyhead h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
-.vt-storyhead .nav { margin-left: auto; display: flex; gap: 4px; align-items: center; }
-.vt-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--vt-border); flex-wrap: wrap; }
-.vt-toolbar label { display: inline-flex; align-items: center; gap: 8px; color: var(--vt-text-2); font-size: 13px; }
-.vt-toolbar .spacer { flex: 1; }
-.vt-pair { display: flex; gap: 24px; align-items: flex-start; }
-.vt-slider-range { display: block; margin-bottom: 10px; }
-.vt-hints { display: flex; gap: 14px; padding: 8px 20px; border-top: 1px solid var(--vt-border); color: var(--vt-text-3); font-size: 12px; background: var(--vt-bg); }
-.vt-hints span { display: inline-flex; gap: 5px; align-items: center; }
-.vt-summary { display: flex; gap: 6px; }
+.sw-filters button[aria-pressed="true"] { background: var(--sw-text); border-color: var(--sw-text); color: var(--sw-bg); }
+.sw-filters .n { opacity: .65; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.sw-list { overflow: auto; flex: 1; padding-bottom: 12px; }
+.sw-storyhead { display: flex; align-items: center; gap: 12px; padding: 14px 20px 10px; border-bottom: 1px solid var(--sw-border); flex-wrap: wrap; }
+.sw-storyhead .path { color: var(--sw-text-3); font-size: 12px; }
+.sw-storyhead h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+.sw-storyhead .nav { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.sw-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--sw-border); flex-wrap: wrap; }
+.sw-toolbar label { display: inline-flex; align-items: center; gap: 8px; color: var(--sw-text-2); font-size: 13px; }
+.sw-toolbar .spacer { flex: 1; }
+.sw-pair { display: flex; gap: 24px; align-items: flex-start; }
+.sw-slider-range { display: block; margin-bottom: 10px; }
+.sw-hints { display: flex; gap: 14px; padding: 8px 20px; border-top: 1px solid var(--sw-border); color: var(--sw-text-3); font-size: 12px; background: var(--sw-bg); }
+.sw-hints span { display: inline-flex; gap: 5px; align-items: center; }
+.sw-summary { display: flex; gap: 6px; }
 `;
 
 /** A single self-contained HTML page for reviewing a local comparison. */
@@ -35,32 +35,32 @@ export function renderReport(summary: CompareSummary): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visual changes · Visual Tests</title>
-<script>try { const t = localStorage.getItem('vt-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<title>Visual changes · Snapwise</title>
+<script>try { const t = localStorage.getItem('sw-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <style>${themeCss}${REPORT_CSS}</style>
 </head>
 <body>
-<div class="vt-app">
-  <header class="vt-topbar">
-    <div class="vt-brand">${icons.logo}<span>Visual Tests</span></div>
-    <div class="vt-crumbs"><span class="sep">/</span><strong>Local comparison</strong></div>
+<div class="sw-app">
+  <header class="sw-topbar">
+    <div class="sw-brand">${icons.logo}<span>Snapwise</span></div>
+    <div class="sw-crumbs"><span class="sep">/</span><strong>Local comparison</strong></div>
     <div class="spacer"></div>
-    <div class="vt-summary" id="summary"></div>
-    <button class="vt-button ghost icon" id="theme" title="Switch light or dark"></button>
+    <div class="sw-summary" id="summary"></div>
+    <button class="sw-button ghost icon" id="theme" title="Switch light or dark"></button>
   </header>
-  <div class="vt-body">
-    <aside class="vt-sidebar">
+  <div class="sw-body">
+    <aside class="sw-sidebar">
       <div class="tools">
-        <label class="vt-input">${icons.search}<input id="search" type="search" placeholder="Filter stories" autocomplete="off"></label>
-        <div class="vt-filters" id="filters"></div>
+        <label class="sw-input">${icons.search}<input id="search" type="search" placeholder="Filter stories" autocomplete="off"></label>
+        <div class="sw-filters" id="filters"></div>
       </div>
-      <nav class="vt-list" id="list" aria-label="Changed stories"></nav>
+      <nav class="sw-list" id="list" aria-label="Changed stories"></nav>
     </aside>
-    <main class="vt-main">
-      <div class="vt-storyhead" id="head"></div>
-      <div class="vt-toolbar" id="toolbar"></div>
-      <div class="vt-canvas" id="stage"></div>
-      <div class="vt-hints">
+    <main class="sw-main">
+      <div class="sw-storyhead" id="head"></div>
+      <div class="sw-toolbar" id="toolbar"></div>
+      <div class="sw-canvas" id="stage"></div>
+      <div class="sw-hints">
         <span><kbd>J</kbd><kbd>K</kbd> next / previous</span>
         <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> view</span>
         <span><kbd>/</kbd> filter</span>
@@ -101,17 +101,17 @@ function paintThemeButton() { $('#theme').replaceChildren(icon(themeNow() === 'd
 $('#theme').addEventListener('click', () => {
   const next = themeNow() === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
-  try { localStorage.setItem('vt-theme', next); } catch {}
+  try { localStorage.setItem('sw-theme', next); } catch {}
   paintThemeButton();
 });
 paintThemeButton();
 
 /* Summary */
 $('#summary').append(
-  el('span', { class: 'vt-badge changed' }, data.changed + ' changed'),
-  el('span', { class: 'vt-badge new' }, data.new + ' new'),
-  el('span', { class: 'vt-badge' }, data.removed + ' removed'),
-  el('span', { class: 'vt-badge passed' }, data.unchanged + ' unchanged'),
+  el('span', { class: 'sw-badge changed' }, data.changed + ' changed'),
+  el('span', { class: 'sw-badge new' }, data.new + ' new'),
+  el('span', { class: 'sw-badge' }, data.removed + ' removed'),
+  el('span', { class: 'sw-badge passed' }, data.unchanged + ' unchanged'),
 );
 
 function visible() {
@@ -132,13 +132,13 @@ function renderList() {
   const items = visible();
   const nav = $('#list');
   nav.replaceChildren();
-  if (!items.length) { nav.append(el('div', { class: 'vt-group' }, 'No matching stories')); return; }
+  if (!items.length) { nav.append(el('div', { class: 'sw-group' }, 'No matching stories')); return; }
   let group = null;
   for (const e of items) {
-    if (e.title !== group) { group = e.title; nav.append(el('div', { class: 'vt-group' }, group)); }
-    const badge = e.kind === 'changed' ? el('span', { class: 'vt-badge changed' }, e.changedPercent.toFixed(1) + '%') : el('span', { class: 'vt-badge ' + e.kind }, LABEL[e.kind]);
-    nav.append(el('button', { class: 'vt-item', 'aria-current': String(e.key === state.current), onclick: () => select(e.key) },
-      el('img', { class: 'vt-thumb', src: e.head || e.base, alt: '', loading: 'lazy' }),
+    if (e.title !== group) { group = e.title; nav.append(el('div', { class: 'sw-group' }, group)); }
+    const badge = e.kind === 'changed' ? el('span', { class: 'sw-badge changed' }, e.changedPercent.toFixed(1) + '%') : el('span', { class: 'sw-badge ' + e.kind }, LABEL[e.kind]);
+    nav.append(el('button', { class: 'sw-item', 'aria-current': String(e.key === state.current), onclick: () => select(e.key) },
+      el('img', { class: 'sw-thumb', src: e.head || e.base, alt: '', loading: 'lazy' }),
       el('span', {}, el('div', { class: 'title' }, e.name), el('div', { class: 'meta' }, e.viewport + (e.flaky ? ' · flaky' : ''))),
       badge));
   }
@@ -148,16 +148,16 @@ function renderHead(e) {
   const items = visible();
   const i = items.findIndex((x) => x.key === e.key);
   const badge = e.kind === 'changed'
-    ? el('span', { class: 'vt-badge changed' }, e.changedPercent.toFixed(2) + '% changed')
-    : el('span', { class: 'vt-badge ' + e.kind }, LABEL[e.kind]);
+    ? el('span', { class: 'sw-badge changed' }, e.changedPercent.toFixed(2) + '% changed')
+    : el('span', { class: 'sw-badge ' + e.kind }, LABEL[e.kind]);
   $('#head').replaceChildren(...[
     el('div', {}, el('div', { class: 'path' }, e.title), el('h1', {}, e.name)),
-    el('span', { class: 'vt-badge' }, e.viewport), badge,
-    e.flaky ? el('span', { class: 'vt-badge flaky', title: 'Rendered differently between two captures' }, 'Flaky') : null,
+    el('span', { class: 'sw-badge' }, e.viewport), badge,
+    e.flaky ? el('span', { class: 'sw-badge flaky', title: 'Rendered differently between two captures' }, 'Flaky') : null,
     el('div', { class: 'nav' },
-      el('span', { class: 'vt-muted', style: { fontSize: '12px', marginRight: '6px' } }, (i + 1) + ' of ' + items.length),
-      el('button', { class: 'vt-button icon', title: 'Previous (K)', onclick: () => step(-1), disabled: i <= 0 }, icon('chevronLeft')),
-      el('button', { class: 'vt-button icon', title: 'Next (J)', onclick: () => step(1), disabled: i >= items.length - 1 }, icon('chevronRight'))),
+      el('span', { class: 'sw-muted', style: { fontSize: '12px', marginRight: '6px' } }, (i + 1) + ' of ' + items.length),
+      el('button', { class: 'sw-button icon', title: 'Previous (K)', onclick: () => step(-1), disabled: i <= 0 }, icon('chevronLeft')),
+      el('button', { class: 'sw-button icon', title: 'Next (J)', onclick: () => step(1), disabled: i >= items.length - 1 }, icon('chevronRight'))),
   ].filter(Boolean));
 }
 
@@ -167,15 +167,15 @@ function renderToolbar(e) {
   const zoom = (z, label) => el('button', { 'aria-pressed': String(state.zoom === z), onclick: () => { state.zoom = z; render(); } }, label);
   const bar = $('#toolbar');
   bar.replaceChildren(
-    el('div', { class: 'vt-seg', role: 'group', 'aria-label': 'View' }, mode('side', 'Side by side', 'sideBySide', '1'), mode('slider', 'Slider', 'slider', '2'), mode('highlight', 'Highlight', 'highlight', '3')),
-    el('div', { class: 'vt-seg', role: 'group', 'aria-label': 'Zoom' }, zoom('fit', 'Fit'), zoom('100', '100%'), zoom('200', '200%')),
+    el('div', { class: 'sw-seg', role: 'group', 'aria-label': 'View' }, mode('side', 'Side by side', 'sideBySide', '1'), mode('slider', 'Slider', 'slider', '2'), mode('highlight', 'Highlight', 'highlight', '3')),
+    el('div', { class: 'sw-seg', role: 'group', 'aria-label': 'Zoom' }, zoom('fit', 'Fit'), zoom('100', '100%'), zoom('200', '200%')),
   );
   if (both && state.mode === 'highlight' && e.mask) {
     bar.append(
       el('div', { class: 'spacer' }),
-      el('label', {}, 'Highlight', el('input', { class: 'vt-range', type: 'range', min: '0', max: '100', value: String(state.opacity),
+      el('label', {}, 'Highlight', el('input', { class: 'sw-range', type: 'range', min: '0', max: '100', value: String(state.opacity),
         oninput: (ev) => { state.opacity = +ev.target.value; const m = $('#mask'); if (m) m.style.opacity = state.opacity / 100; } })),
-      el('label', {}, el('input', { class: 'vt-check', type: 'checkbox', checked: state.boxes, onchange: (ev) => { state.boxes = ev.target.checked; render(); } }),
+      el('label', {}, el('input', { class: 'sw-check', type: 'checkbox', checked: state.boxes, onchange: (ev) => { state.boxes = ev.target.checked; render(); } }),
         'Outline ' + e.regions.length + (e.regions.length === 1 ? ' change' : ' changes')),
     );
   }
@@ -188,8 +188,8 @@ function scaleFor(e, columns) {
   return Math.min(1, avail / columns / e.width);
 }
 const img = (src, w, h, extra = {}) => el('img', { src, width: String(Math.round(w)), height: String(Math.round(h)), alt: '', ...extra });
-const frame = (e, s, ...layers) => el('div', { class: 'vt-frame' + (s > 1 ? ' pixelated' : ''), style: { width: e.width * s + 'px', height: e.height * s + 'px' } }, ...layers);
-const shot = (label, ...kids) => el('div', { class: 'vt-shot' }, el('div', { class: 'label' }, label), ...kids);
+const frame = (e, s, ...layers) => el('div', { class: 'sw-frame' + (s > 1 ? ' pixelated' : ''), style: { width: e.width * s + 'px', height: e.height * s + 'px' } }, ...layers);
+const shot = (label, ...kids) => el('div', { class: 'sw-shot' }, el('div', { class: 'label' }, label), ...kids);
 
 function renderStage(e) {
   const stage = $('#stage');
@@ -201,27 +201,27 @@ function renderStage(e) {
   }
   if (state.mode === 'side') {
     const s = scaleFor(e, 2);
-    stage.append(el('div', { class: 'vt-pair' },
-      shot('Baseline', frame(e, s, img(e.base, e.width * s, e.height * s, { class: 'vt-layer' }))),
-      shot('New', frame(e, s, img(e.head, e.width * s, e.height * s, { class: 'vt-layer' })))));
+    stage.append(el('div', { class: 'sw-pair' },
+      shot('Baseline', frame(e, s, img(e.base, e.width * s, e.height * s, { class: 'sw-layer' }))),
+      shot('New', frame(e, s, img(e.head, e.width * s, e.height * s, { class: 'sw-layer' })))));
     return;
   }
   const s = scaleFor(e, 1);
   const w = e.width * s, h = e.height * s;
   if (state.mode === 'slider') {
-    const head = img(e.head, w, h, { class: 'vt-layer', style: { clipPath: 'inset(0 0 0 ' + state.slider + '%)' } });
-    const handle = el('div', { class: 'vt-handle', style: { left: state.slider + '%' } });
-    const range = el('input', { class: 'vt-range vt-slider-range', type: 'range', min: '0', max: '100', value: String(state.slider), style: { width: w + 'px' },
+    const head = img(e.head, w, h, { class: 'sw-layer', style: { clipPath: 'inset(0 0 0 ' + state.slider + '%)' } });
+    const handle = el('div', { class: 'sw-handle', style: { left: state.slider + '%' } });
+    const range = el('input', { class: 'sw-range sw-slider-range', type: 'range', min: '0', max: '100', value: String(state.slider), style: { width: w + 'px' },
       'aria-label': 'Wipe between baseline and new',
       oninput: (ev) => { state.slider = +ev.target.value; head.style.clipPath = 'inset(0 0 0 ' + state.slider + '%)'; handle.style.left = state.slider + '%'; } });
-    stage.append(shot(el('span', {}, 'Baseline', el('span', { class: 'vt-muted' }, '  ◂ drag ▸  '), 'New'), range, frame(e, s, img(e.base, w, h, { class: 'vt-layer' }), head, handle)));
+    stage.append(shot(el('span', {}, 'Baseline', el('span', { class: 'sw-muted' }, '  ◂ drag ▸  '), 'New'), range, frame(e, s, img(e.base, w, h, { class: 'sw-layer' }), head, handle)));
     return;
   }
-  const layers = [img(e.head, w, h, { class: 'vt-layer' })];
-  if (e.mask) layers.push(img(e.mask, w, h, { class: 'vt-layer', id: 'mask', style: { opacity: String(state.opacity / 100) } }));
+  const layers = [img(e.head, w, h, { class: 'sw-layer' })];
+  if (e.mask) layers.push(img(e.mask, w, h, { class: 'sw-layer', id: 'mask', style: { opacity: String(state.opacity / 100) } }));
   if (state.boxes) {
     for (const r of e.regions) {
-      layers.push(el('div', { class: 'vt-region', title: 'Changed area ' + r.width + '×' + r.height,
+      layers.push(el('div', { class: 'sw-region', title: 'Changed area ' + r.width + '×' + r.height,
         style: { left: r.x * s + 'px', top: r.y * s + 'px', width: r.width * s + 'px', height: r.height * s + 'px' },
         onclick: () => { state.zoom = '200'; render(); stage.scrollTo({ left: Math.max(0, r.x * 2 - 48), top: Math.max(0, r.y * 2 - 48), behavior: 'smooth' }); } }));
     }
@@ -237,7 +237,7 @@ function render() {
   const e = currentEntry();
   if (!e) {
     $('#head').replaceChildren(); $('#toolbar').replaceChildren();
-    $('#stage').replaceChildren(el('div', { class: 'vt-empty' }, el('div', {}, el('h2', { style: { margin: '0 0 4px' } }, all.length ? 'No matching stories' : 'No visual changes'), el('div', {}, all.length ? 'Try another filter.' : data.unchanged + ' snapshots match the baseline.'))));
+    $('#stage').replaceChildren(el('div', { class: 'sw-empty' }, el('div', {}, el('h2', { style: { margin: '0 0 4px' } }, all.length ? 'No matching stories' : 'No visual changes'), el('div', {}, all.length ? 'Try another filter.' : data.unchanged + ' snapshots match the baseline.'))));
     return;
   }
   if (!(e.base && e.head) && state.mode !== 'side') state.mode = 'side';
@@ -247,7 +247,7 @@ function render() {
   renderList();
 }
 
-function select(key) { state.current = key; render(); document.querySelector('.vt-item[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); }
+function select(key) { state.current = key; render(); document.querySelector('.sw-item[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); }
 function step(d) { const items = visible(); const i = items.findIndex((x) => x.key === state.current); const next = items[i + d]; if (next) select(next.key); }
 
 $('#search').addEventListener('input', (ev) => { state.query = ev.target.value; render(); });

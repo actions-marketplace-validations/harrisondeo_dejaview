@@ -5,7 +5,7 @@ import { PNG } from 'pngjs';
 import {
   fetchStoryIndex, filterStories, shardStories, sha256,
   type CaptureManifest, type SnapshotRecord, type StoryEntry, type Viewport,
-} from '@vt/core';
+} from '@snapwise/core';
 import { serveStatic } from './serve.ts';
 
 export interface CaptureOptions {

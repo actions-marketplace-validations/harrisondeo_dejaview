@@ -1,13 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
-import { PNG } from 'pngjs';
 import { sql, eq } from 'drizzle-orm';
-import postgres from 'postgres';
-import { sha256, type CaptureManifest } from '@vt/core';
 import { upload, ApiError } from '../../cli/src/upload.ts';
 import { createApp } from '../src/app.ts';
 import { createProject } from '../src/auth.ts';
@@ -16,43 +13,7 @@ import { connect, runMigrations, type Database } from '../src/db/client.ts';
 import { diff, image } from '../src/db/schema.ts';
 import { InlineQueue } from '../src/queue.ts';
 import { FsStorage, keys } from '../src/storage.ts';
-
-const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://vt:vt@127.0.0.1:5432/vt_test';
-
-async function dbReachable(): Promise<boolean> {
-  const client = postgres(DB_URL, { max: 1, connect_timeout: 2, onnotice: () => undefined });
-  try { await client`select 1`; return true; } catch { return false; } finally { await client.end(); }
-}
-
-type Colour = [number, number, number];
-const BLUE: Colour = [37, 99, 235];
-const GREEN: Colour = [22, 163, 74];
-const GREY: Colour = [107, 114, 128];
-const PURPLE: Colour = [147, 51, 234];
-
-function png(colour: Colour, w = 120, h = 40): Buffer {
-  const img = new PNG({ width: w, height: h });
-  for (let i = 0; i < w * h; i++) {
-    const x = i % w;
-    const inBox = x >= 10 && x < 90;
-    img.data.set(inBox ? [...colour, 255] : [255, 255, 255, 255], i * 4);
-  }
-  return PNG.sync.write(img);
-}
-
-/** Write a capture folder like `vt capture` does, without a browser. */
-async function makeCapture(dir: string, stories: Record<string, Colour>): Promise<string> {
-  await mkdir(join(dir, 'images'), { recursive: true });
-  const manifest: CaptureManifest = { version: 1, storybookUrl: 'test', capturedAt: new Date().toISOString(), snapshots: [] };
-  for (const [storyId, colour] of Object.entries(stories)) {
-    const data = png(colour);
-    const file = `images/${storyId}__100x100.png`;
-    await writeFile(join(dir, file), data);
-    manifest.snapshots.push({ storyId, title: storyId.split('--')[0], name: storyId.split('--')[1], viewport: '100x100', hash: sha256(data), file, width: 120, height: 40, flaky: false });
-  }
-  await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
-  return dir;
-}
+import { BLUE, DB_URL, GREEN, GREY, PURPLE, dbReachable, makeCapture, resetDatabase, type Colour } from './helpers.ts';
 
 const enabled = await dbReachable();
 
@@ -81,12 +42,8 @@ describe.skipIf(!enabled)('API with Postgres and local storage', () => {
   const diffsOf = (buildId: string) => svc.db.select().from(diff).where(eq(diff.buildId, buildId));
 
   beforeAll(async () => {
-    work = await mkdtemp(join(tmpdir(), 'vt-api-'));
-    const reset = postgres(DB_URL, { max: 1, onnotice: () => undefined });
-    await reset`drop schema if exists public cascade`;
-    await reset`drop schema if exists drizzle cascade`;
-    await reset`create schema public`;
-    await reset.end();
+    work = await mkdtemp(join(tmpdir(), 'sw-api-'));
+    await resetDatabase();
     await runMigrations(DB_URL);
     database = connect(DB_URL);
 
