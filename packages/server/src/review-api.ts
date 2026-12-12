@@ -188,6 +188,8 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
         head: await url(d.headHash ? keys.image(d.headHash) : null),
         diff: await url(d.kind === 'changed' && d.compared ? keys.diff(b.id, d.id) : null),
         mask: await url(d.kind === 'changed' && d.compared ? keys.mask(b.id, d.id) : null),
+        // Builds made before heatmaps existed have none: the app falls back to the mask.
+        heatmap: await url(d.kind === 'changed' && d.compared ? keys.heatmap(b.id, d.id) : null),
       },
     })));
     return c.json({ diffs });

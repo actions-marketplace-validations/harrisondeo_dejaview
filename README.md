@@ -141,7 +141,7 @@ already have. Follow the steps below.
 
 - Create a private bucket, for example `snapwise-screenshots`. Keep "Block all public access" on.
 - You do not need CORS. Browsers load screenshots through signed links.
-- Optional: add a lifecycle rule that deletes `diffs/` and `masks/` after 90 days.
+- Optional: add a lifecycle rule that deletes `diffs/`, `masks/` and `heatmaps/` after 90 days.
 
 ### 2. Create the database
 
@@ -347,8 +347,11 @@ To keep screenshots stable, Snapwise:
 - **Builds:** newest first, with status, branch, pull request, commit and result.
 - **Review:** changes are grouped by Storybook folder. Filter by **To review**,
   **Approved**, **Rejected** or **All**, or search.
+- **Heatmap:** in the side-by-side view, turn on **Heatmap** (or press `H`) to
+  colour the New screenshot where it changed: blue where a few pixels changed,
+  red where many did. The **Strength** slider fades it.
 - Keyboard: `A` approve, `R` reject, `U` undo, `J` and `K` next and previous,
-  `1` `2` `3` change the view, `/` search.
+  `1` `2` `3` change the view, `H` heatmap, `/` search.
 - You can approve a whole folder, or all changes, with one click.
 - People with read access see the same screens without the approve and reject buttons.
 

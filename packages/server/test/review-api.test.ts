@@ -142,7 +142,7 @@ describe.skipIf(!enabled)('review API', () => {
     expect(detail.base).toMatchObject({ number: 1 });
     const { diffs } = await (await a.get(`/builds/${pr.id}/diffs`)).json();
     const changed = diffs.find((d: { kind: string }) => d.kind === 'changed');
-    for (const key of ['base', 'head', 'diff', 'mask']) {
+    for (const key of ['base', 'head', 'diff', 'mask', 'heatmap']) {
       const res = await fetch(changed.urls[key]);
       expect(res.status, key).toBe(200);
       expect(res.headers.get('content-type')).toBe('image/png');

@@ -22,6 +22,7 @@ export const keys = {
   image: (hash: string) => `images/${hash.slice(0, 2)}/${hash}.png`,
   diff: (buildId: string, diffId: string) => `diffs/${buildId}/${diffId}.png`,
   mask: (buildId: string, diffId: string) => `masks/${buildId}/${diffId}.png`,
+  heatmap: (buildId: string, diffId: string) => `heatmaps/${buildId}/${diffId}.png`,
 };
 
 export interface S3StorageOptions {

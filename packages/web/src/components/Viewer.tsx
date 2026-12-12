@@ -10,6 +10,8 @@ export interface ViewSettings {
   zoom: Zoom;
   opacity: number;
   outlines: boolean;
+  /** Show the heatmap over the New image in the side-by-side view. */
+  heatmap: boolean;
 }
 
 /** Width of an element, kept up to date. */
@@ -57,6 +59,19 @@ export function ViewerToolbar({ d, view, onChange }: { d: Diff; view: ViewSettin
       <div className="sw-seg" role="group" aria-label="Zoom">
         {zoom('fit', 'Fit')}{zoom('100', '100%')}{zoom('200', '200%')}
       </div>
+      {both && view.mode === 'side' && d.urls.mask && (
+        <>
+          <div className="spacer" />
+          <button className="sw-toggle" aria-pressed={view.heatmap} title="Show where the New image changed (H)" onClick={() => onChange({ heatmap: !view.heatmap })}>
+            <Icon name="heatmap" />Heatmap
+          </button>
+          {view.heatmap && (
+            <label>Strength
+              <input className="sw-range" type="range" min={0} max={100} value={view.opacity} onChange={(e) => onChange({ opacity: +e.target.value })} aria-label="Heatmap strength" />
+            </label>
+          )}
+        </>
+      )}
       {both && view.mode === 'highlight' && d.urls.mask && (
         <>
           <div className="spacer" />
@@ -76,6 +91,8 @@ export function ViewerToolbar({ d, view, onChange }: { d: Diff; view: ViewSettin
 export function Viewer({ d, view, onZoom }: { d: Diff; view: ViewSettings; onZoom(z: Zoom): void }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [slider, setSlider] = useState(50);
+  // Builds made before heatmaps existed have none: then show the red mask instead.
+  const [heatmapFailed, setHeatmapFailed] = useState(false);
   const [scrollTo, setScrollTo] = useState<{ x: number; y: number } | null>(null);
   const both = !!(d.urls.base && d.urls.head);
   const mode: ViewMode = both ? view.mode : 'side';
@@ -100,10 +117,20 @@ export function Viewer({ d, view, onZoom }: { d: Diff; view: ViewSettings; onZoo
       </div>
     );
   } else if (mode === 'side') {
+    const heat = view.heatmap && (heatmapFailed ? d.urls.mask : d.urls.heatmap ?? d.urls.mask);
     content = (
       <div className="sw-pair">
         <div className="sw-shot"><div className="label">Baseline</div><Frame d={d} scale={scale}><Img src={d.urls.base!} d={d} scale={scale} /></Frame></div>
-        <div className="sw-shot"><div className="label">New</div><Frame d={d} scale={scale}><Img src={d.urls.head!} d={d} scale={scale} /></Frame></div>
+        <div className="sw-shot">
+          <div className="label">New{heat && <span className="sw-heat-legend" aria-hidden="true"><span>few</span><span className="bar" /><span>many changes</span></span>}</div>
+          <Frame d={d} scale={scale}>
+            <Img src={d.urls.head!} d={d} scale={scale} />
+            {heat && (
+              <img className="sw-layer sw-heat" src={heat} width={Math.round(d.width * scale)} height={Math.round(d.height * scale)} alt="Heatmap of changed areas"
+                style={{ opacity: view.opacity / 100 }} draggable={false} onError={() => setHeatmapFailed(true)} />
+            )}
+          </Frame>
+        </div>
       </div>
     );
   } else if (mode === 'slider') {

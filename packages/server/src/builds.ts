@@ -239,6 +239,7 @@ export async function processBuildDiffs(svc: Services, buildId: string): Promise
       await Promise.all([
         svc.storage.put(keys.diff(b.id, d.id), result.diffPng, 'image/png'),
         svc.storage.put(keys.mask(b.id, d.id), result.maskPng, 'image/png'),
+        svc.storage.put(keys.heatmap(b.id, d.id), result.heatmapPng, 'image/png'),
       ]);
       await svc.db.update(diff).set({
         compared: true, changedPercent: result.changedPercent, regions: result.regions, width: result.width, height: result.height,

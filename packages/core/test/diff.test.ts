@@ -95,3 +95,30 @@ describe('findRegions', () => {
     expect(findRegions(data, w, h, 16, 0)).toEqual([{ x: 0, y: 0, width: 48, height: 16 }]);
   });
 });
+
+describe('renderHeatmap', () => {
+  it('is hot over dense changes and clear far away from any change', async () => {
+    const { renderHeatmap } = await import('../src/diff.ts');
+    const w = 200, h = 100;
+    const mask = new Uint8Array(w * h * 4);
+    for (let y = 40; y < 60; y++) for (let x = 20; x < 40; x++) mask[(y * w + x) * 4 + 3] = 255; // a dense block
+    mask[(50 * w + 120) * 4 + 3] = 255; // one stray pixel
+    const heat = PNG.sync.read(renderHeatmap(mask, w, h));
+    const at = (x: number, y: number) => Array.from(heat.data.slice((y * w + x) * 4, (y * w + x) * 4 + 4));
+    const [r, g, , a] = at(30, 50);
+    expect(a).toBeGreaterThan(150);
+    expect(r).toBeGreaterThan(200);           // hot: red
+    expect(g).toBeLessThan(120);
+    expect(at(190, 5)[3]).toBe(0);            // clear far from any change
+    const stray = at(120, 50);
+    expect(stray[3]).toBeGreaterThan(0);      // a single changed pixel still shows
+    expect(stray[2]).toBeGreaterThan(stray[0]); // but cool: more blue than red
+  });
+
+  it('is part of the compare result only when something changed', () => {
+    const a = image(40, 40, () => WHITE);
+    const b = image(40, 40, box(5, 5, 10, 10, BLUE));
+    expect(compareImages(a, b).heatmapPng.length).toBeGreaterThan(0);
+    expect(compareImages(a, a).heatmapPng.length).toBe(0);
+  });
+});

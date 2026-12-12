@@ -48,7 +48,7 @@ export function ReviewPage() {
 
   const [filter, setFilter] = useState<Filter | null>(null);
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<ViewSettings>({ mode: 'side', zoom: 'fit', opacity: 70, outlines: true });
+  const [view, setView] = useState<ViewSettings>({ mode: 'side', zoom: 'fit', opacity: 70, outlines: true, heatmap: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [confirm, setConfirm] = useState<null | { folder?: string; count: number }>(null);
@@ -127,6 +127,7 @@ export function ReviewPage() {
     else if (k === '1') setView((v) => ({ ...v, mode: 'side' }));
     else if (k === '2') setView((v) => ({ ...v, mode: 'slider' }));
     else if (k === '3') setView((v) => ({ ...v, mode: 'highlight' }));
+    else if (k === 'h') setView((v) => ({ ...v, mode: 'side', heatmap: !v.heatmap }));
     else if (k === '/') { e.preventDefault(); searchRef.current?.focus(); }
     else return;
   };
@@ -254,6 +255,7 @@ export function ReviewPage() {
                   <span><kbd>J</kbd><kbd>K</kbd> next / previous</span>
                   {canReview && <span><kbd>A</kbd> approve <kbd>R</kbd> reject <kbd>U</kbd> undo</span>}
                   <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> view</span>
+                  <span><kbd>H</kbd> heatmap</span>
                   <span><kbd>/</kbd> filter</span>
                 </div>
               </>

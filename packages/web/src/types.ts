@@ -63,5 +63,5 @@ export interface Diff {
   autoApproved: boolean;
   decidedBy: string | null;
   decidedAt: string | null;
-  urls: { base: string | null; head: string | null; diff: string | null; mask: string | null };
+  urls: { base: string | null; head: string | null; diff: string | null; mask: string | null; heatmap?: string | null };
 }

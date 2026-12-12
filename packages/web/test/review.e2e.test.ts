@@ -113,6 +113,12 @@ describe.skipIf(!enabled)('review app in a browser', () => {
     await page.waitForSelector('.sw-pair');
     await page.keyboard.press('2');
     await page.waitForSelector('.sw-handle');
+    await page.keyboard.press('h');
+    await page.waitForSelector('img.sw-heat');
+    expect(await page.locator('img.sw-heat').getAttribute('src')).toContain('/heatmaps/');
+    expect(await page.locator('.sw-toggle').getAttribute('aria-pressed')).toBe('true');
+    await page.keyboard.press('h');
+    expect(await page.locator('img.sw-heat').count()).toBe(0);
     await page.keyboard.press('3');
     await page.waitForSelector('.sw-region');
     const images = await page.locator('.sw-frame img').evaluateAll((imgs) => imgs.map((i) => (i as HTMLImageElement).naturalWidth));

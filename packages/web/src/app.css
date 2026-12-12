@@ -96,3 +96,14 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 .sw-menu button:hover { background: var(--sw-surface-2); }
 
 .sw-note { margin-bottom: 16px; padding: 12px 14px; border-radius: var(--sw-radius); background: var(--sw-amber-soft); color: var(--sw-text); border: 1px solid color-mix(in srgb, var(--sw-amber) 30%, transparent); font-size: 13px; }
+
+/* Heatmap toggle and legend (side-by-side view) */
+.sw-toggle {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--sw-radius);
+  border: 1px solid var(--sw-border-strong); background: var(--sw-bg); color: var(--sw-text-2); font-weight: 500; font-size: 13px; cursor: pointer;
+}
+.sw-toggle:hover { color: var(--sw-text); background: var(--sw-surface); }
+.sw-toggle[aria-pressed="true"] { background: var(--sw-accent-soft); border-color: var(--sw-accent); color: var(--sw-accent); }
+.sw-heat { pointer-events: none; mix-blend-mode: multiply; }
+.sw-heat-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-weight: 500; font-size: 11px; color: var(--sw-text-3); }
+.sw-heat-legend .bar { width: 64px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(59 130 246), rgb(6 182 212), rgb(34 197 94), rgb(250 204 21), rgb(239 68 68)); }
