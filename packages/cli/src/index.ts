@@ -1,13 +1,13 @@
 #!/usr/bin/env -S npx tsx
 import { Command } from 'commander';
-import { parseShard } from '@snapwise/core';
+import { parseShard } from '@dejaview/core';
 import { capture, parseViewports } from './capture.ts';
 import { compareLocal } from './compare-local.ts';
 import { gitInfo } from './git.ts';
 import { outcomeFor, upload } from './upload.ts';
 
 const program = new Command();
-program.name('snapwise').description('Snapwise: visual regression tests for Storybook');
+program.name('dejaview').description('Dejaview: visual regression tests for Storybook');
 program.showHelpAfterError();
 
 const collect = (value: string, previous: string[] = []) => [...previous, value];
@@ -16,7 +16,7 @@ program
   .command('capture')
   .description('Screenshot every story of a Storybook build folder or URL')
   .requiredOption('-s, --storybook <dirOrUrl>', 'Storybook build folder (storybook-static) or URL')
-  .option('-o, --out <dir>', 'output folder', '.snapwise/capture')
+  .option('-o, --out <dir>', 'output folder', '.dejaview/capture')
   .option('--viewports <list>', 'comma-separated WIDTHxHEIGHT list', '1280x800')
   .option('-c, --concurrency <n>', 'pages in parallel', '8')
   .option('--shard <i/n>', 'only capture shard i of n, e.g. 1/4')
@@ -51,7 +51,7 @@ program
   .description('Compare two capture folders and write an HTML review report')
   .requiredOption('--base <dir>', 'baseline capture folder')
   .requiredOption('--head <dir>', 'new capture folder')
-  .option('-o, --out <dir>', 'report folder', '.snapwise/report')
+  .option('-o, --out <dir>', 'report folder', '.dejaview/report')
   .option('--threshold <n>', 'colour threshold 0..1', '0.1')
   .option('--min-changed-percent <n>', 'ignore changes below this percent of pixels', '0')
   .option('--fail-on-changes', 'exit with code 1 if anything changed', false)
@@ -70,10 +70,10 @@ program
 
 program
   .command('upload')
-  .description('Upload a capture folder to the Snapwise server')
-  .option('-d, --dir <dir>', 'capture folder', '.snapwise/capture')
-  .option('--api-url <url>', 'server URL (or SNAPWISE_API_URL)', process.env.SNAPWISE_API_URL)
-  .option('--token <token>', 'project CI token (or SNAPWISE_TOKEN)', process.env.SNAPWISE_TOKEN)
+  .description('Upload a capture folder to the Dejaview server')
+  .option('-d, --dir <dir>', 'capture folder', '.dejaview/capture')
+  .option('--api-url <url>', 'server URL (or DEJAVIEW_API_URL)', process.env.DEJAVIEW_API_URL ?? process.env.SNAPWISE_API_URL)
+  .option('--token <token>', 'project CI token (or DEJAVIEW_TOKEN)', process.env.DEJAVIEW_TOKEN ?? process.env.SNAPWISE_TOKEN)
   .option('--commit <sha>', 'commit SHA (default: git HEAD)')
   .option('--branch <name>', 'branch name (default: current git branch)')
   .option('--pr <number>', 'pull request number')
@@ -85,8 +85,8 @@ program
   .option('--wait', 'wait for the result and print it', false)
   .option('--fail-on-changes', 'wait, then fail (exit code 1) when changes need review or were rejected', false)
   .action(async (opts) => {
-    if (!opts.apiUrl) throw new Error('Set --api-url or SNAPWISE_API_URL');
-    if (!opts.token) throw new Error('Set --token or SNAPWISE_TOKEN');
+    if (!opts.apiUrl) throw new Error('Set --api-url or DEJAVIEW_API_URL');
+    if (!opts.token) throw new Error('Set --token or DEJAVIEW_TOKEN');
     const needsGit = !opts.commit || !opts.branch || opts.ancestors === undefined;
     let fromGit: ReturnType<typeof gitInfo> | null = null;
     if (needsGit) {
@@ -116,11 +116,11 @@ program
       const outcome = outcomeFor(result);
       // In GitHub Actions, these lines become an annotation on the pull request.
       const inActions = process.env.GITHUB_ACTIONS === 'true';
-      if (outcome.warning) console.log(inActions ? `::warning title=Snapwise warnings::${outcome.warning}` : `Warning: ${outcome.warning}`);
+      if (outcome.warning) console.log(inActions ? `::warning title=Dejaview warnings::${outcome.warning}` : `Warning: ${outcome.warning}`);
       if (outcome.ok) {
-        console.log(inActions ? `::notice title=Snapwise::${outcome.message}` : outcome.message);
+        console.log(inActions ? `::notice title=Dejaview::${outcome.message}` : outcome.message);
       } else {
-        console.log(inActions ? `::error title=Snapwise::${outcome.message}` : `Error: ${outcome.message}`);
+        console.log(inActions ? `::error title=Dejaview::${outcome.message}` : `Error: ${outcome.message}`);
         process.exitCode = 1;
       }
     } else if (result.status === 'failed') {

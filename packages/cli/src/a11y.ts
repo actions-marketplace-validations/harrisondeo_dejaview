@@ -1,7 +1,7 @@
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
-import type { A11yResult } from '@snapwise/core';
+import type { A11yResult } from '@dejaview/core';
 
 /** Elements kept per broken rule. The rest are counted in the review as "and more". */
 export const MAX_NODES = 50;
@@ -109,7 +109,7 @@ const IN_PAGE = `async ({ storyId, origin, size, maxNodes }) => {
 }`;
 
 /** Rule id used when axe-core could not check a story. Shown as an issue, so it is never silently skipped. */
-export const CHECK_FAILED_RULE = 'snapwise-check-failed';
+export const CHECK_FAILED_RULE = 'dejaview-check-failed';
 
 export function checkFailed(error: string): A11yResult {
   return {

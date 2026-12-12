@@ -1,7 +1,8 @@
 node_modules/
 dist/
-.snapwise/
+.dejaview/
 storybook-static/
 storybook-static-*/
 .env
 deploy/.env
+.snapwise/

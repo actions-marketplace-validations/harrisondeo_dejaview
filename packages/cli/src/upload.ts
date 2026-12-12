@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CaptureManifest } from '@snapwise/core';
+import type { CaptureManifest } from '@dejaview/core';
 
 export interface UploadOptions {
   dir: string;
@@ -158,7 +158,7 @@ export function outcomeFor(build: Pick<BuildSummary, 'status' | 'counts' | 'revi
     case 'rejected':
       return withWarning({ ok: false, message: `${changes(c.rejected ?? 0, c.a11yRejected ?? 0, c.errorsRejected ?? 0)} rejected.${review} Fix the code and push again.` });
     case 'failed':
-      return { ok: false, message: `Snapwise could not process the build.${review}` };
+      return { ok: false, message: `Dejaview could not process the build.${review}` };
     default:
       return { ok: false, message: `The build did not finish in time (status: ${build.status}).${review}` };
   }

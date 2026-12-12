@@ -64,6 +64,7 @@ const SESSION_DAYS = 14;
 export class TokenCipher {
   private readonly key: Buffer;
   constructor(secret: string) {
+    // "snapwise" is the old name. Keep it: changing it would break links and sign-ins already handed out.
     this.key = createHash('sha256').update(`snapwise-token:${secret}`).digest();
   }
   encrypt(plain: string): string {
@@ -198,7 +199,7 @@ export class GitHubAuth implements AuthProvider {
     } else {
       // GitHub answers 404 when the user, or the GitHub App, cannot see the repository.
       console.warn(`[github] ${s.userLogin} cannot see ${proj.repo} (GitHub answered ${res.status}), so project "${proj.name}" is hidden for them. `
-        + `If they should see it: install the Snapwise GitHub App on ${proj.repo}, and check the project's repository name.`);
+        + `If they should see it: install the Dejaview GitHub App on ${proj.repo}, and check the project's repository name.`);
     }
     // Remember "no access" only briefly, so fixing the app installation shows up quickly.
     const ttl = value === 'none' ? 30_000 : this.options.cacheMs ?? 5 * 60_000;
@@ -239,7 +240,7 @@ export class GitHubAuth implements AuthProvider {
 
   async repoForNewProject(s: Session, repo: string): Promise<RepoChoice> {
     const choice = await this.repoDetails(s, repo);
-    if (!choice.admin) throw new HttpError(403, `Only admins of ${choice.fullName} can add it to Snapwise.`);
+    if (!choice.admin) throw new HttpError(403, `Only admins of ${choice.fullName} can add it to Dejaview.`);
     return choice;
   }
 
@@ -251,12 +252,12 @@ export class GitHubAuth implements AuthProvider {
     const token = this.userToken(s);
     const res = await this.fetchFn(`${this.api}/repos/${repo}`, { headers: this.headers(token) });
     if (res.status === 401) throw new HttpError(401, 'Your GitHub sign-in has expired. Sign in again.');
-    if (res.status === 404) throw new HttpError(404, `GitHub cannot find ${repo}, or the Snapwise GitHub App is not installed on it.`);
+    if (res.status === 404) throw new HttpError(404, `GitHub cannot find ${repo}, or the Dejaview GitHub App is not installed on it.`);
     if (!res.ok) throw new HttpError(502, `GitHub answered ${res.status} for ${repo}`);
     return repoChoice((await res.json()) as GitHubRepo);
   }
 
   private headers(token: string): Record<string, string> {
-    return { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'snapwise' };
+    return { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'dejaview' };
   }
 }

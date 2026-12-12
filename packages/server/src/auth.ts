@@ -49,10 +49,10 @@ export function projectsForRepo(db: Db, repo: string): Promise<Project[]> {
 export async function projectForGitHubClaims(db: Db, claims: GitHubClaims, addProjectUrl: string): Promise<Project> {
   const found = await projectsForRepo(db, claims.repository);
   if (!found.length) {
-    throw new HttpError(403, `No Snapwise project is linked to ${claims.repository}. Add it at ${addProjectUrl}`);
+    throw new HttpError(403, `No Dejaview project is linked to ${claims.repository}. Add it at ${addProjectUrl}`);
   }
   if (found.length > 1) {
-    throw new HttpError(409, `${found.length} Snapwise projects are linked to ${claims.repository}. Use a project token, or link only one project to it.`);
+    throw new HttpError(409, `${found.length} Dejaview projects are linked to ${claims.repository}. Use a project token, or link only one project to it.`);
   }
   const proj = found[0];
   const repoId = Number(claims.repository_id);

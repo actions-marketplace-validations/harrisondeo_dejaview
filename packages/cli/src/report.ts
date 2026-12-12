@@ -1,4 +1,4 @@
-import { icons, themeCss } from '@snapwise/theme';
+import { icons, themeCss } from '@dejaview/theme';
 import type { CompareSummary } from './compare-local.ts';
 
 
@@ -12,14 +12,14 @@ export function renderReport(summary: CompareSummary): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visual changes · Snapwise</title>
+<title>Visual changes · Dejaview</title>
 <script>try { const t = localStorage.getItem('sw-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <style>${themeCss}</style>
 </head>
 <body>
 <div class="sw-app">
   <header class="sw-topbar">
-    <div class="sw-brand">${icons.logo}<span>Snapwise</span></div>
+    <div class="sw-brand">${icons.logo}<span>Dejaview</span></div>
     <div class="sw-crumbs"><span class="sep">/</span><strong>Local comparison</strong></div>
     <div class="spacer"></div>
     <div class="sw-summary" id="summary"></div>

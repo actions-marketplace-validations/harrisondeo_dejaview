@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { A11yImpact, A11yResult, StoryError } from '@snapwise/core';
+import type { A11yImpact, A11yResult, StoryError } from '@dejaview/core';
 import {
   bigint, bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';

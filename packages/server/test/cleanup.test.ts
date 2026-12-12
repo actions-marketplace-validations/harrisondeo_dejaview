@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
 import { eq, sql } from 'drizzle-orm';
-import { sha256 } from '@snapwise/core';
+import { sha256 } from '@dejaview/core';
 import { upload } from '../../cli/src/upload.ts';
 import { createApp } from '../src/app.ts';
 import { createProject } from '../src/auth.ts';

@@ -19,7 +19,7 @@ import { BLUE, DB_URL, dbReachable, makeCapture, resetDatabase } from './helpers
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const AUD = 'https://snapwise.example.com';
+const AUD = 'https://dejaview.example.com';
 
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
 const now = () => Math.floor(Date.now() / 1000);
@@ -146,7 +146,7 @@ describe.skipIf(!enabled)('token-free uploads from GitHub Actions', () => {
   it('says where to add a repository with no project', async () => {
     const res = await exchange(idToken({ repository: 'acme/other' }));
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { error: string }).error).toBe(`No Snapwise project is linked to acme/other. Add it at ${AUD}/projects/new`);
+    expect(((await res.json()) as { error: string }).error).toBe(`No Dejaview project is linked to acme/other. Add it at ${AUD}/projects/new`);
   });
 
   it('refuses bad ID tokens and upload tokens signed with another secret', async () => {

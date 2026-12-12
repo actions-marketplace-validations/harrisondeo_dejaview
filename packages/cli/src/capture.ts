@@ -5,7 +5,7 @@ import { PNG } from 'pngjs';
 import {
   compareImages, fetchStoryIndex, filterStories, shardStories, sha256,
   type A11yResult, type CaptureManifest, type SnapshotRecord, type StoryError, type StoryEntry, type Viewport,
-} from '@snapwise/core';
+} from '@dejaview/core';
 import { checkAccessibility, checkFailed } from './a11y.ts';
 import { watchErrors } from './errors.ts';
 import { serveStatic } from './serve.ts';
@@ -160,14 +160,18 @@ function samePixels(a: Buffer, b: Buffer): boolean {
 
 export type CaptureMode = 'content' | 'page' | 'viewport';
 
+/** A Dejaview tag on the story, such as dejaview-page. The old snapwise- names still work. */
+const hasTag = (story: { tags: string[] }, name: string) =>
+  story.tags.includes(`dejaview-${name}`) || story.tags.includes(`snapwise-${name}`);
+
 /**
- * How to frame a story. A tag on the story wins (snapwise-page,
- * snapwise-viewport, snapwise-content); otherwise stories with Storybook's
+ * How to frame a story. A tag on the story wins (dejaview-page,
+ * dejaview-viewport, dejaview-content); otherwise stories with Storybook's
  * fullscreen layout are pages, and everything else is cropped to its content.
  */
 async function captureModeFor(page: Page, story: StoryEntry): Promise<CaptureMode> {
   for (const mode of ['page', 'viewport', 'content'] as const) {
-    if (story.tags.includes(`snapwise-${mode}`)) return mode;
+    if (hasTag(story, mode)) return mode;
   }
   const fullscreen = await page.evaluate(() => document.body.classList.contains('sb-main-fullscreen'));
   return fullscreen ? 'page' : 'content';
@@ -218,7 +222,7 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
     // Close the file server, or the process never exits.
     await server?.close();
     if (/Executable doesn't exist/.test(err.message)) {
-      throw new Error('Chromium for Snapwise is not installed. Run: npm run setup:browser');
+      throw new Error('Chromium for Dejaview is not installed. Run: npm run setup:browser');
     }
     throw err;
   });
@@ -264,7 +268,7 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
             }
             const { png, hash, width, height, origin } = shot;
             // Errors from the load that gave the screenshot.
-            const errors: StoryError[] | undefined = options.errors !== false && !story.tags.includes('snapwise-no-errors') ? watcher.take() : undefined;
+            const errors: StoryError[] | undefined = options.errors !== false && !hasTag(story, 'no-errors') ? watcher.take() : undefined;
             const file = `images/${snapshotKey(story.id, viewport.name)}.png`;
             await writeFile(join(options.outDir, file), png);
             // After the screenshot, so the check cannot change what it shows.

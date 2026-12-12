@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Snapwise images and publish them to GitHub Container Registry
+# Build the Dejaview images and publish them to GitHub Container Registry
 # (ghcr.io). Run it on your own computer. Works with Docker or Podman.
 #
 #   scripts/publish-images.sh              build for amd64 and arm64, then push
@@ -57,11 +57,11 @@ fi
 SHA="$(git rev-parse --short HEAD)"
 
 # Two images:
-#   snapwise      the server, worker and review app   (Dockerfile)
-#   snapwise-cli  the screenshot tool with Chromium   (cli.Dockerfile)
-IMAGES=("snapwise:Dockerfile" "snapwise-cli:cli.Dockerfile")
+#   dejaview      the server, worker and review app   (Dockerfile)
+#   dejaview-cli  the screenshot tool with Chromium   (cli.Dockerfile)
+IMAGES=("dejaview:Dockerfile" "dejaview-cli:cli.Dockerfile")
 
-LABELS=(--label "org.opencontainers.image.source=https://github.com/$OWNER/snapwise"
+LABELS=(--label "org.opencontainers.image.source=https://github.com/$OWNER/dejaview"
         --label "org.opencontainers.image.revision=$(git rev-parse HEAD)")
 
 if [ "$PUSH" = 1 ] && [ "$ENGINE" = podman ]; then
@@ -70,7 +70,7 @@ if [ "$PUSH" = 1 ] && [ "$ENGINE" = podman ]; then
   for entry in "${IMAGES[@]}"; do
     name="${entry%%:*}"; file="${entry#*:}"
     repo="ghcr.io/$OWNER/$name"
-    list="localhost/snapwise-publish-$name"
+    list="localhost/dejaview-publish-$name"
     echo "Building and pushing $repo ($PLATFORMS)..."
     if podman manifest exists "$list"; then podman manifest rm "$list" >/dev/null; fi
     podman build --platform "$PLATFORMS" --manifest "$list" \
@@ -89,14 +89,14 @@ if [ "$PUSH" = 1 ] && [ "$ENGINE" = podman ]; then
   echo "New packages are private. Servers and CI must sign in to ghcr.io to pull them."
 elif [ "$PUSH" = 1 ]; then
   # Building for more than one platform needs a "docker-container" builder.
-  if ! docker buildx inspect snapwise-builder >/dev/null 2>&1; then
-    docker buildx create --name snapwise-builder --driver docker-container >/dev/null
+  if ! docker buildx inspect dejaview-builder >/dev/null 2>&1; then
+    docker buildx create --name dejaview-builder --driver docker-container >/dev/null
   fi
   for entry in "${IMAGES[@]}"; do
     name="${entry%%:*}"; file="${entry#*:}"
     repo="ghcr.io/$OWNER/$name"
     echo "Building and pushing $repo ($PLATFORMS)..."
-    docker buildx build --builder snapwise-builder \
+    docker buildx build --builder dejaview-builder \
       --platform "$PLATFORMS" \
       -f "$file" \
       -t "$repo:latest" -t "$repo:sha-$SHA" \

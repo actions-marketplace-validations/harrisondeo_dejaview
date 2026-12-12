@@ -64,7 +64,7 @@ export function Shell({ crumbs = [], actions, children }: { crumbs?: Crumb[]; ac
     <MeContext.Provider value={me.data}>
       <div className="sw-app">
         <header className="sw-topbar">
-          <Link to="/" className="sw-brand"><Icon name="logo" /><span>Snapwise</span></Link>
+          <Link to="/" className="sw-brand"><Icon name="logo" /><span>Dejaview</span></Link>
           <nav className="sw-crumbs" aria-label="Breadcrumb">
             {crumbs.map((c, i) => (
               <span key={i} className="crumb">

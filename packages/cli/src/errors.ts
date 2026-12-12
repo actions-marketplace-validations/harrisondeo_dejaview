@@ -1,5 +1,5 @@
 import type { Page } from 'playwright-core';
-import type { StoryError } from '@snapwise/core';
+import type { StoryError } from '@dejaview/core';
 
 /** Errors kept per snapshot. A story that throws in a loop would otherwise send thousands. */
 export const MAX_ERRORS = 50;

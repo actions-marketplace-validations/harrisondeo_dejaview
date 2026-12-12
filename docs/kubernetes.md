@@ -1,21 +1,21 @@
-# Deploy Snapwise on Kubernetes
+# Deploy Dejaview on Kubernetes
 
-Run Snapwise as **one pod** in a Kubernetes cluster you already have. The
+Run Dejaview as **one pod** in a Kubernetes cluster you already have. The
 manifests are in [`deploy/kubernetes`](../deploy/kubernetes), ready to keep
 in your infrastructure repository and apply with Kustomize, Argo CD or Flux.
 
-[Back to the README](../README.md) · For Docker or Portainer instead: [Deploy Snapwise](self-hosting.md)
+[Back to the README](../README.md) · For Docker or Portainer instead: [Deploy Dejaview](self-hosting.md)
 
 ## What runs
 
 ```
-Pod "snapwise" (1 replica)
+Pod "dejaview" (1 replica)
 ├── migrate  (init container)  creates or updates the database tables, then stops
 ├── api                        the API and the review app, on port 3000
 └── worker                     compares screenshots, and removes old builds once a day
 ```
 
-Outside the pod, Snapwise needs a PostgreSQL database and an S3 bucket. There
+Outside the pod, Dejaview needs a PostgreSQL database and an S3 bucket. There
 is nothing else: no Redis, and no disk. The job queue is in PostgreSQL.
 
 One pod is enough for a team. The worker only works when CI uploads a build,
@@ -26,11 +26,11 @@ and a build of a few hundred screenshots takes seconds.
 | What | Details |
 | --- | --- |
 | Kubernetes | Any supported version. One namespace. An ingress controller with HTTPS |
-| Image | `ghcr.io/harrisondeo/snapwise`. It is private: you need a GitHub token with `read:packages`. See [Build and publish the images](publishing-images.md) |
-| PostgreSQL | Version 16, for example Amazon RDS. One database and a user that owns it. Snapwise creates its own tables, and a schema called `pgboss` for its job queue. A small instance is enough |
-| S3 bucket | Private, for example `snapwise-screenshots`. No CORS, no lifecycle rule. See [Create the S3 bucket](../README.md#1-create-the-s3-bucket) and the [IAM policy](../README.md#permissions). An S3-compatible store such as MinIO also works |
+| Image | `ghcr.io/harrisondeo/dejaview`. It is private: you need a GitHub token with `read:packages`. See [Build and publish the images](publishing-images.md) |
+| PostgreSQL | Version 16, for example Amazon RDS. One database and a user that owns it. Dejaview creates its own tables, and a schema called `pgboss` for its job queue. A small instance is enough |
+| S3 bucket | Private, for example `dejaview-screenshots`. No CORS, no lifecycle rule. See [Create the S3 bucket](../README.md#1-create-the-s3-bucket) and the [IAM policy](../README.md#permissions). An S3-compatible store such as MinIO also works |
 | GitHub App | For sign-in, the pull request check and the comment. See [Create a GitHub App](../README.md#3-create-a-github-app-for-sign-in-and-checks) |
-| Address | A public HTTPS address, for example `https://snapwise.example.com`. People open it in a browser, and GitHub Actions uploads screenshots to it |
+| Address | A public HTTPS address, for example `https://dejaview.example.com`. People open it in a browser, and GitHub Actions uploads screenshots to it |
 
 ### CPU and memory
 
@@ -49,8 +49,8 @@ The containers write only to `/tmp` (an `emptyDir` of up to 512 MiB).
 
 | From | To | Why |
 | --- | --- | --- |
-| Browsers, GitHub Actions | Snapwise (the ingress) | The review app, and uploads from CI. Allow requests of at least 25 MB |
-| Browsers, GitHub Actions | The S3 bucket | Only with `STORAGE_LINKS=direct` (default): screenshots move through signed S3 links. With `proxy`, they go through Snapwise and S3 can stay private |
+| Browsers, GitHub Actions | Dejaview (the ingress) | The review app, and uploads from CI. Allow requests of at least 25 MB |
+| Browsers, GitHub Actions | The S3 bucket | Only with `STORAGE_LINKS=direct` (default): screenshots move through signed S3 links. With `proxy`, they go through Dejaview and S3 can stay private |
 | The pod | PostgreSQL | Port 5432 |
 | The pod | S3 | For AWS: `s3.<region>.amazonaws.com` on port 443 |
 | The pod | `api.github.com`, `github.com` | Sign-in, access checks, the pull request check and comment |
@@ -60,7 +60,7 @@ The containers write only to `/tmp` (an `emptyDir` of up to 512 MiB).
 
 ### 1. Create the database
 
-Create a PostgreSQL 16 database called `snapwise` and a user that owns it.
+Create a PostgreSQL 16 database called `dejaview` and a user that owns it.
 
 To connect over SSL, put the database's CA certificate in a config map, and
 use `sslmode=verify-full` with `sslrootcert` in `DATABASE_URL` (see step 4).
@@ -68,11 +68,11 @@ For Amazon RDS:
 
 ```bash
 curl -o db-ca.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-kubectl create namespace snapwise
-kubectl -n snapwise create configmap snapwise-db-ca --from-file=db-ca.pem
+kubectl create namespace dejaview
+kubectl -n dejaview create configmap dejaview-db-ca --from-file=db-ca.pem
 ```
 
-The pod mounts it at `/etc/snapwise/db-ca.pem`. Do not use
+The pod mounts it at `/etc/dejaview/db-ca.pem`. Do not use
 `sslmode=require`: the database update works with it, but the API and the
 worker then fail with `unable to verify the first certificate`.
 
@@ -81,7 +81,7 @@ worker then fail with `unable to verify the first certificate`.
 On EKS, use an IAM role, not keys:
 
 - **IRSA:** create a role with the [IAM policy](../README.md#permissions) that
-  trusts the service account `snapwise` in the namespace `snapwise`. Put its ARN
+  trusts the service account `dejaview` in the namespace `dejaview`. Put its ARN
   in the annotation in [`serviceaccount.yaml`](../deploy/kubernetes/serviceaccount.yaml).
 - **EKS Pod Identity:** associate the role with the same service account.
 
@@ -92,7 +92,7 @@ the config map.
 ### 3. Let the cluster pull the image
 
 ```bash
-kubectl -n snapwise create secret docker-registry ghcr \
+kubectl -n dejaview create secret docker-registry ghcr \
   --docker-server=ghcr.io \
   --docker-username=<your GitHub user> \
   --docker-password=<token with read:packages>
@@ -109,8 +109,8 @@ names. Create it with the tool you use for secrets (External Secrets, Sealed
 Secrets, SOPS or Vault), or by hand:
 
 ```bash
-kubectl -n snapwise create secret generic snapwise \
-  --from-literal=DATABASE_URL='postgres://snapwise:<password>@<host>:5432/snapwise?sslmode=verify-full&sslrootcert=/etc/snapwise/db-ca.pem' \
+kubectl -n dejaview create secret generic dejaview \
+  --from-literal=DATABASE_URL='postgres://dejaview:<password>@<host>:5432/dejaview?sslmode=verify-full&sslrootcert=/etc/dejaview/db-ca.pem' \
   --from-literal=SESSION_SECRET="$(openssl rand -hex 32)" \
   --from-literal=GITHUB_CLIENT_SECRET='<from the GitHub App>' \
   --from-literal=GITHUB_APP_PRIVATE_KEY="$(base64 < app.private-key.pem | tr -d '\n')"
@@ -128,7 +128,7 @@ repository and change:
 | --- | --- |
 | [`configmap.yaml`](../deploy/kubernetes/configmap.yaml) | `PUBLIC_URL`, `GITHUB_CLIENT_ID`, `GITHUB_APP_ID`, `S3_BUCKET`, `AWS_REGION`. The other settings are in [Settings](../README.md#settings) |
 | [`ingress.yaml`](../deploy/kubernetes/ingress.yaml) | The host, the TLS secret, and the ingress class. Keep an upload limit of at least 25 MB |
-| [`kustomization.yaml`](../deploy/kubernetes/kustomization.yaml) | `newTag`: the image version, for example `sha-1a2b3c4`. The namespace, if not `snapwise` |
+| [`kustomization.yaml`](../deploy/kubernetes/kustomization.yaml) | `newTag`: the image version, for example `sha-1a2b3c4`. The namespace, if not `dejaview` |
 
 Put secret values only in the secret, never in the config map.
 
@@ -136,41 +136,41 @@ Put secret values only in the secret, never in the config map.
 
 ```bash
 kubectl apply -k deploy/kubernetes
-kubectl -n snapwise get pods
+kubectl -n dejaview get pods
 ```
 
 The pod shows `Init:0/1` while the database updates, then `2/2 Running`. The
 logs of each part:
 
 ```bash
-kubectl -n snapwise logs deploy/snapwise -c migrate   # "Migrations applied"
-kubectl -n snapwise logs deploy/snapwise -c api       # "API listening on ..."
-kubectl -n snapwise logs deploy/snapwise -c worker    # "Diff worker running"
+kubectl -n dejaview logs deploy/dejaview -c migrate   # "Migrations applied"
+kubectl -n dejaview logs deploy/dejaview -c api       # "API listening on ..."
+kubectl -n dejaview logs deploy/dejaview -c worker    # "Diff worker running"
 ```
 
 Open your `PUBLIC_URL` and sign in.
 
 ### 7. Add projects and CI
 
-1. In Snapwise, click **Add a project**, install the GitHub App on the
+1. In Dejaview, click **Add a project**, install the GitHub App on the
    repository, and click **Add**. Only repository admins can add one.
-2. Copy the workflow Snapwise shows into the repository. It needs no secret.
-   See [The Snapwise GitHub Action](github-action.md).
+2. Copy the workflow Dejaview shows into the repository. It needs no secret.
+   See [The Dejaview GitHub Action](github-action.md).
 
 Without the web app:
 
 ```bash
-kubectl -n snapwise exec deploy/snapwise -c api -- snapwise-server create-project web-app my-org/web-app main
+kubectl -n dejaview exec deploy/dejaview -c api -- dejaview-server create-project web-app my-org/web-app main
 ```
 
-## Update Snapwise
+## Update Dejaview
 
 1. Take a database snapshot.
 2. Change `newTag` in `kustomization.yaml`, and apply.
 
 The old pod stops before the new one starts, so only one version uses the
 database at a time. The database update runs in the new pod by itself.
-Snapwise is down for less than a minute. A CI upload during that minute
+Dejaview is down for less than a minute. A CI upload during that minute
 fails: run the job again.
 
 ## Back up
@@ -199,14 +199,14 @@ broken images.
 | Problem | Fix |
 | --- | --- |
 | `ImagePullBackOff` | Create the `ghcr` secret with a token that has `read:packages` (step 3) |
-| The pod stays in `Init`, or `migrate` restarts | Read `kubectl -n snapwise logs deploy/snapwise -c migrate`. It names a missing setting, or says why it cannot reach the database |
+| The pod stays in `Init`, or `migrate` restarts | Read `kubectl -n dejaview logs deploy/dejaview -c migrate`. It names a missing setting, or says why it cannot reach the database |
 | `Missing setting X` | Add `X` to the config map or the secret, and apply again |
-| `unable to verify the first certificate` | Use `sslmode=verify-full&sslrootcert=/etc/snapwise/db-ca.pem`, and create the `snapwise-db-ca` config map (step 1) |
+| `unable to verify the first certificate` | Use `sslmode=verify-full&sslrootcert=/etc/dejaview/db-ca.pem`, and create the `dejaview-db-ca` config map (step 1) |
 | `AccessDenied` from S3 | The role or keys need the [IAM policy](../README.md#permissions) on the bucket. With IRSA, check the annotation and the role's trust policy |
 | `Could not reach ...` during upload | CI cannot reach that address. If it is the S3 bucket, set `STORAGE_LINKS: proxy` in the config map |
 | `413` during upload | Raise the ingress upload limit to at least 25 MB |
 | Sign-in fails | The GitHub App's callback URL must be `<PUBLIC_URL>/auth/callback`, and `PUBLIC_URL` must match the ingress host |
 
 For problems with projects, checks and comments, see
-[Troubleshooting in Deploy Snapwise](self-hosting.md#troubleshooting): they are
+[Troubleshooting in Deploy Dejaview](self-hosting.md#troubleshooting): they are
 the same on Kubernetes.

@@ -1,4 +1,4 @@
-# Snapwise with screenshots in AWS S3: PostgreSQL, the Snapwise API and
+# Dejaview with screenshots in AWS S3: PostgreSQL, the Dejaview API and
 # review app, and the background worker.
 #
 # Use it as a Portainer stack, or with `docker compose up -d`.
@@ -6,48 +6,51 @@
 # or in a .env file next to this file. Guide: docs/self-hosting.md
 #
 # Required:
-#   PUBLIC_URL             Address people use to open Snapwise, e.g. https://snapwise.example.com
+#   PUBLIC_URL             Address people use to open Dejaview, e.g. https://dejaview.example.com
 #   POSTGRES_PASSWORD      Long random string
 #   SESSION_SECRET         Long random string
-#   S3_BUCKET              Your bucket, e.g. my-snapwise-screenshots
+#   S3_BUCKET              Your bucket, e.g. my-dejaview-screenshots
 #   AWS_REGION             The bucket's region, e.g. eu-west-2
 #   AWS_ACCESS_KEY_ID      Access key with the permissions in the README
 #   AWS_SECRET_ACCESS_KEY  Secret for that key
 #   GITHUB_CLIENT_ID       From your GitHub App (not needed with AUTH=dev)
 #   GITHUB_CLIENT_SECRET   From your GitHub App (not needed with AUTH=dev)
 # Optional:
-#   GITHUB_APP_ID         From your GitHub App. With the key below: shows a "Snapwise" check on pull requests
+#   GITHUB_APP_ID         From your GitHub App. With the key below: shows a "Dejaview" check on pull requests
 #   GITHUB_APP_PRIVATE_KEY  The GitHub App's private key (.pem file) encoded as base64
 #   PR_COMMENTS            true (default) or false: the summary comment on pull requests
 #   RETENTION_DAYS         Days to keep builds and screenshots. Default 30. 0 keeps everything
 #   AUTH                   github (default), or dev to sign in without GitHub (testing only)
-#   SNAPWISE_IMAGE         Default ghcr.io/harrisondeo/snapwise:latest
-#   SNAPWISE_PORT          Port for Snapwise on this machine. Default 3000
+#   DEJAVIEW_IMAGE         Default ghcr.io/harrisondeo/dejaview:latest
+#   DEJAVIEW_PORT          Port for Dejaview on this machine. Default 3000
+#
+# Moving from Snapwise (the old name)? Keep the stack's name as it was, and set:
+#   DB_NAME=snapwise      the database user and name that already hold your data
 
-name: snapwise
+name: dejaview
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: snapwise
+      POSTGRES_USER: ${DB_NAME:-dejaview}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      POSTGRES_DB: snapwise
+      POSTGRES_DB: ${DB_NAME:-dejaview}
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U snapwise -d snapwise"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   # Creates or updates the database tables, then stops.
   migrate:
-    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    image: ${DEJAVIEW_IMAGE:-ghcr.io/harrisondeo/dejaview:latest}
     command: migrate
-    environment: &snapwise-env
-      DATABASE_URL: postgres://snapwise:${POSTGRES_PASSWORD}@db:5432/snapwise
+    environment: &dejaview-env
+      DATABASE_URL: postgres://${DB_NAME:-dejaview}:${POSTGRES_PASSWORD}@db:5432/${DB_NAME:-dejaview}
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
       AUTH: ${AUTH:-github}
@@ -68,12 +71,12 @@ services:
 
   # The API and the review app.
   api:
-    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    image: ${DEJAVIEW_IMAGE:-ghcr.io/harrisondeo/dejaview:latest}
     restart: unless-stopped
     command: api
-    environment: *snapwise-env
+    environment: *dejaview-env
     ports:
-      - "${SNAPWISE_PORT:-3000}:3000"
+      - "${DEJAVIEW_PORT:-${SNAPWISE_PORT:-3000}}:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -85,10 +88,10 @@ services:
 
   # Compares screenshots in the background.
   worker:
-    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    image: ${DEJAVIEW_IMAGE:-ghcr.io/harrisondeo/dejaview:latest}
     restart: unless-stopped
     command: worker
-    environment: *snapwise-env
+    environment: *dejaview-env
     depends_on:
       migrate:
         condition: service_completed_successfully

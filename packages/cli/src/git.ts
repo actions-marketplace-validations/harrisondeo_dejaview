@@ -29,7 +29,7 @@ export function gitInfo(options: { baseBranch?: string; cwd?: string; depth?: nu
       if (!ref) throw new Error('missing');
       start = git(['merge-base', ref, 'HEAD'], options.cwd);
     } catch {
-      warning = `Could not find where this branch starts from ${base}. Snapwise will compare with no baseline. `
+      warning = `Could not find where this branch starts from ${base}. Dejaview will compare with no baseline. `
         + `In CI, check out the full history (for example fetch-depth: 0), or pass --ancestors.`;
       return { commitSha, branch, ancestors: [], warning };
     }

@@ -1,8 +1,10 @@
 import type { BuildCounts } from './builds.ts';
 import type { Build, Diff } from './db/schema.ts';
 
-/** Marks Snapwise's own comment, so it is updated instead of posted again. */
-export const COMMENT_MARKER = '<!-- snapwise:pr-summary -->';
+/** Marks Dejaview's own comment, so it is updated instead of posted again. */
+export const COMMENT_MARKER = '<!-- dejaview:pr-summary -->';
+/** The marker from before the rename, so older comments are updated too. */
+export const OLD_COMMENT_MARKER = '<!-- snapwise:pr-summary -->';
 /** Rows in the table; the rest are counted. Keeps the comment short. */
 export const MAX_ROWS = 25;
 
@@ -53,12 +55,12 @@ function heading(b: Build, counts: BuildCounts): string {
   const warnings = warningsPhrase(counts);
   const warn = warnings ? ` · ⚠️ ${warnings}` : '';
   switch (b.status) {
-    case 'passed': return `✅ Snapwise: no visual changes${warn}`;
-    case 'approved': return `✅ Snapwise: ${changesPhrase(changes, counts.a11yAccepted, counts.errorsAccepted)} approved${warn}`;
-    case 'changes': return `🟡 Snapwise: ${changesPhrase(counts.pending, counts.a11yPending, counts.errorsPending)} to review${warn}`;
-    case 'rejected': return `❌ Snapwise: ${changesPhrase(counts.rejected, counts.a11yRejected, counts.errorsRejected)} rejected${warn}`;
-    case 'failed': return '❌ Snapwise could not process this build';
-    default: return '⏳ Snapwise is comparing screenshots';
+    case 'passed': return `✅ Dejaview: no visual changes${warn}`;
+    case 'approved': return `✅ Dejaview: ${changesPhrase(changes, counts.a11yAccepted, counts.errorsAccepted)} approved${warn}`;
+    case 'changes': return `🟡 Dejaview: ${changesPhrase(counts.pending, counts.a11yPending, counts.errorsPending)} to review${warn}`;
+    case 'rejected': return `❌ Dejaview: ${changesPhrase(counts.rejected, counts.a11yRejected, counts.errorsRejected)} rejected${warn}`;
+    case 'failed': return '❌ Dejaview could not process this build';
+    default: return '⏳ Dejaview is comparing screenshots';
   }
 }
 
@@ -106,7 +108,7 @@ export function commentBodyFor(b: Build, counts: BuildCounts, diffs: CommentDiff
     for (const d of sorted.slice(0, MAX_ROWS)) {
       lines.push(`| [${cell(`${d.title} › ${d.name}`)}](${reviewUrl}?diff=${d.id}) | ${cell(d.viewport)} | ${change(d)} | ${decision(d)} |`);
     }
-    if (sorted.length > MAX_ROWS) lines.push('', `…and ${sorted.length - MAX_ROWS} more. [See them all in Snapwise](${reviewUrl}).`);
+    if (sorted.length > MAX_ROWS) lines.push('', `…and ${sorted.length - MAX_ROWS} more. [See them all in Dejaview](${reviewUrl}).`);
     lines.push('', '</details>');
   }
   return lines.join('\n');

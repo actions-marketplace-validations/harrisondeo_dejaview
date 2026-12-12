@@ -77,7 +77,7 @@ describe.skipIf(!enabled)('pull request checks', () => {
   let checks: GitHubChecks;
   /** Use a GitHubChecks with other options, as after a restart. */
   const useChecks = (fetchFn: typeof fetch, extra: Partial<ConstructorParameters<typeof GitHubChecks>[1]> = {}) => {
-    checks = new GitHubChecks(database.db, { appId: '12345', privateKey: pem, publicUrl: 'https://snapwise.example.com', fetchFn, log: (m) => logs.push(m), ...extra });
+    checks = new GitHubChecks(database.db, { appId: '12345', privateKey: pem, publicUrl: 'https://dejaview.example.com', fetchFn, log: (m) => logs.push(m), ...extra });
   };
   const logs: string[] = [];
   let n = 0;
@@ -135,8 +135,8 @@ describe.skipIf(!enabled)('pull request checks', () => {
     const { token } = await createProject(svc.db, { name: 'web', repo: 'acme/web' });
     await send(token, { 'a--one': BLUE }, { commit: 'aaa0001' });
     const runs = checkCalls('aaa0001');
-    expect(runs[0]).toMatchObject({ method: 'POST', body: { name: 'Snapwise', status: 'in_progress' } });
-    expect(runs.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success', details_url: expect.stringMatching(/^https:\/\/snapwise\.example\.com\/builds\//) });
+    expect(runs[0]).toMatchObject({ method: 'POST', body: { name: 'Dejaview', status: 'in_progress' } });
+    expect(runs.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success', details_url: expect.stringMatching(/^https:\/\/dejaview\.example\.com\/builds\//) });
     expect(runs.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
@@ -182,12 +182,12 @@ describe.skipIf(!enabled)('pull request checks', () => {
       expect(comments).toHaveLength(1);
       const body = comments[0].body;
       expect(comments[0].issue).toBe(7);
-      expect(body).toContain('### 🟡 Snapwise: 2 visual changes to review');
+      expect(body).toContain('### 🟡 Dejaview: 2 visual changes to review');
       expect(body).toContain('· 1 changed · 1 new · [Open the review]');
       // The stories are folded away, with the blank lines GitHub needs to show the table.
       expect(body).toContain('<details><summary>2 changed stories</summary>\n\n| Story |');
       expect(body.trimEnd().endsWith('</details>')).toBe(true);
-      expect(body).toMatch(new RegExp(`\\[button › primary\\]\\(https://snapwise\\.example\\.com/builds/${pr.id}\\?diff=[0-9a-f-]+\\) \\| 100x100 \\| [0-9.]+% \\| 🟡 To review`));
+      expect(body).toMatch(new RegExp(`\\[button › primary\\]\\(https://dejaview\\.example\\.com/builds/${pr.id}\\?diff=[0-9a-f-]+\\) \\| 100x100 \\| [0-9.]+% \\| 🟡 To review`));
       expect(body).toContain('| New story | 🟡 To review |');
       expect(body).not.toContain('button › secondary');
     });
@@ -197,7 +197,7 @@ describe.skipIf(!enabled)('pull request checks', () => {
       const pr = await send(token, { 'button--primary': GREEN, 'button--secondary': GREY, 'card--plain': PURPLE }, { commit: 'bbb0001', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
       await reviewDiffs(svc, pr.id, 'all-pending', 'approved', 'sam');
       expect(comments).toHaveLength(1);
-      expect(comments[0].body).toContain('### ✅ Snapwise: 1 visual change approved');
+      expect(comments[0].body).toContain('### ✅ Dejaview: 1 visual change approved');
       expect(comments[0].body).toContain('✅ Approved by sam');
 
       // A new push: the approval carries over, and the same comment says so.
@@ -229,7 +229,15 @@ describe.skipIf(!enabled)('pull request checks', () => {
       await send(token, { 'button--primary': BLUE, 'button--secondary': GREY, 'card--plain': PURPLE }, { commit: 'bbb0002', branch: 'f', pr: 9, ancestors: ['aaa0001'] });
       expect(comments).toHaveLength(2);
       expect(comments[0].body).toBe('Looks good to me');
-      expect(comments[1].body).toContain('### ✅ Snapwise: no visual changes');
+      expect(comments[1].body).toContain('### ✅ Dejaview: no visual changes');
+    });
+
+    it('updates a comment from before the rename instead of posting another', async () => {
+      const token = await setup();
+      comments.push({ id: 1, issue: 9, body: '<!-- snapwise:pr-summary -->\n### 🟡 Snapwise: 1 change to review', performed_via_github_app: { id: 12345 } });
+      await send(token, { 'button--primary': BLUE, 'button--secondary': GREY, 'card--plain': PURPLE }, { commit: 'bbb0001', branch: 'f', pr: 9, ancestors: ['aaa0001'] });
+      expect(comments).toHaveLength(1);
+      expect(comments[0].body).toContain('Dejaview');
     });
 
     it('logs once and carries on when the app may not comment', async () => {

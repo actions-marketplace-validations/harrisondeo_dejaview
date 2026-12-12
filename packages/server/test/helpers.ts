@@ -2,9 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import postgres from 'postgres';
-import { sha256, type CaptureManifest } from '@snapwise/core';
+import { sha256, type CaptureManifest } from '@dejaview/core';
 
-export const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_test';
+export const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://dejaview:dejaview@127.0.0.1:5432/dejaview_test';
 
 export async function dbReachable(): Promise<boolean> {
   const client = postgres(DB_URL, { max: 1, connect_timeout: 2, onnotice: () => undefined });
@@ -27,7 +27,7 @@ export function png(colour: Colour, w = 120, h = 40): Buffer {
   return PNG.sync.write(img);
 }
 
-/** Write a capture folder like `snapwise capture` does, without a browser. */
+/** Write a capture folder like `dejaview capture` does, without a browser. */
 export async function makeCapture(dir: string, stories: Record<string, Colour>): Promise<string> {
   await mkdir(join(dir, 'images'), { recursive: true });
   const manifest: CaptureManifest = { version: 1, storybookUrl: 'test', capturedAt: new Date().toISOString(), snapshots: [] };

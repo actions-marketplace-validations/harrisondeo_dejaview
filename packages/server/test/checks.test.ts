@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
 import { and, eq, sql } from 'drizzle-orm';
-import type { A11yResult, CaptureManifest, StoryError } from '@snapwise/core';
+import type { A11yResult, CaptureManifest, StoryError } from '@dejaview/core';
 import { upload } from '../../cli/src/upload.ts';
 import { createApp } from '../src/app.ts';
 import { createProject } from '../src/auth.ts';
@@ -86,7 +86,7 @@ describe.skipIf(!enabled)('accessibility checks and story errors', () => {
     return callback.headers.getSetCookie().find((c) => c.startsWith('sw_session='))!.split(';')[0];
   }
   const call = (cookie: string, method: string, path: string, body?: unknown) => fetch(`${base}/api${path}`, {
-    method, headers: { cookie, 'x-snapwise': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined,
+    method, headers: { cookie, 'x-dejaview': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined,
   });
 
   beforeAll(async () => {

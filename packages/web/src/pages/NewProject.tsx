@@ -19,7 +19,7 @@ interface Created { project: Project; token: string }
 
 /** The GitHub Actions workflow for a new project. It signs in with GitHub's ID token: no secret to store. */
 export function workflowFor(p: Pick<Project, 'defaultBranch'>, apiUrl: string): string {
-  return `name: Snapwise
+  return `name: Dejaview
 
 on:
   pull_request:
@@ -29,7 +29,7 @@ on:
 permissions:
   contents: read
   packages: read
-  id-token: write # lets the job sign in to Snapwise without a stored token
+  id-token: write # lets the job sign in to Dejaview without a stored token
 
 jobs:
   visual-tests:
@@ -44,7 +44,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build-storybook
-      - uses: harrisondeo/snapwise@main
+      - uses: harrisondeo/dejaview@main
         with:
           api-url: ${apiUrl}
 `;
@@ -57,19 +57,19 @@ function Done({ created }: { created: Created }) {
     <section className="sw-setup" aria-live="polite">
       <h2><Icon name="check" /> {p.repo} is added</h2>
       <p>
-        Add this workflow to the repository as <code>.github/workflows/snapwise.yml</code>.
-        It needs no secret: GitHub Actions proves to Snapwise which repository it runs in.
+        Add this workflow to the repository as <code>.github/workflows/dejaview.yml</code>.
+        It needs no secret: GitHub Actions proves to Dejaview which repository it runs in.
         Change the Storybook build steps if your repository builds it differently.
       </p>
       <div className="sw-codeblock">
-        <div className="bar"><span className="sw-muted">.github/workflows/snapwise.yml</span><CopyButton text={workflow} /></div>
+        <div className="bar"><span className="sw-muted">.github/workflows/dejaview.yml</span><CopyButton text={workflow} /></div>
         <pre>{workflow}</pre>
       </div>
       <p>The first run on <code>{p.defaultBranch}</code> makes the baseline. After that, pull requests are compared with it.</p>
       <details className="sw-details">
         <summary>Other CI systems: project token</summary>
         <p>
-          For CI that is not GitHub Actions, pass this token to <code>snapwise upload</code> as <code>SNAPWISE_TOKEN</code>.
+          For CI that is not GitHub Actions, pass this token to <code>dejaview upload</code> as <code>DEJAVIEW_TOKEN</code>.
           Keep it in a secret. It is shown only once.
         </p>
         <div className="sw-codeblock">
@@ -100,7 +100,7 @@ function ManualForm({ onCreated }: { onCreated(c: Created): void }) {
   };
   return (
     <form className="sw-form" onSubmit={submit}>
-      <p className="sw-muted">Local sign-in is on, so Snapwise does not ask GitHub. Type the repository.</p>
+      <p className="sw-muted">Local sign-in is on, so Dejaview does not ask GitHub. Type the repository.</p>
       <label>Repository<span className="sw-input"><input required placeholder="owner/name" value={repo} onChange={(e) => setRepo(e.target.value)} /></span></label>
       <label>Default branch<span className="sw-input"><input required value={branch} onChange={(e) => setBranch(e.target.value)} /></span></label>
       {error && <ErrorBox error={error} />}
@@ -129,7 +129,7 @@ function RepoPicker({ answer, onCreated, reload }: { answer: Extract<ReposAnswer
   return (
     <>
       <section className="sw-setup">
-        <h2>1. Install the Snapwise GitHub App</h2>
+        <h2>1. Install the Dejaview GitHub App</h2>
         <p>
           Install it on your account or organization, and choose the repositories to test.
           The app only reads the repository and posts checks and comments on pull requests.

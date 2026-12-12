@@ -112,7 +112,7 @@ export class S3Storage implements Storage {
 }
 
 /**
- * Snapwise's own signed links, like S3's presigned URLs: they point at the
+ * Dejaview's own signed links, like S3's presigned URLs: they point at the
  * API's /api/storage route and carry an expiry and an HMAC signature.
  */
 export class SignedLinks {
@@ -136,7 +136,7 @@ export class SignedLinks {
   }
 }
 
-/** A store whose links go through the Snapwise API. The app serves /api/storage for it. */
+/** A store whose links go through the Dejaview API. The app serves /api/storage for it. */
 export interface LinkedStorage extends Storage {
   readonly links: SignedLinks;
 }
@@ -145,7 +145,7 @@ export function hasLinks(storage: Storage): storage is LinkedStorage {
   return (storage as Partial<LinkedStorage>).links instanceof SignedLinks;
 }
 
-/** Stores objects in a local folder. Links go through the Snapwise API. */
+/** Stores objects in a local folder. Links go through the Dejaview API. */
 export class FsStorage implements LinkedStorage {
   private readonly root: string;
   readonly links: SignedLinks;
@@ -189,7 +189,7 @@ export class FsStorage implements LinkedStorage {
 
 /**
  * Proxy mode: keeps another store (for example a self-hosted S3 store) private.
- * Browsers and CI get Snapwise's own signed links, and the API passes the
+ * Browsers and CI get Dejaview's own signed links, and the API passes the
  * data to and from the store over the internal network.
  */
 export class ProxyStorage implements LinkedStorage {

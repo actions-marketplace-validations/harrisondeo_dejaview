@@ -1,16 +1,16 @@
-# Snapwise, all self-hosted: PostgreSQL, an S3-compatible store (SeaweedFS),
-# the Snapwise API and review app, and the background worker.
+# Dejaview, all self-hosted: PostgreSQL, an S3-compatible store (SeaweedFS),
+# the Dejaview API and review app, and the background worker.
 #
 # Use it as a Portainer stack, or with `docker compose up -d`.
 # Set the environment variables below in Portainer ("Environment variables"),
 # or in a .env file next to this file. Guide: docs/self-hosting.md
 #
-# The S3 store is private: only Snapwise talks to it, inside Docker. Browsers
-# and CI upload and download screenshots through Snapwise (STORAGE_LINKS=proxy),
+# The S3 store is private: only Dejaview talks to it, inside Docker. Browsers
+# and CI upload and download screenshots through Dejaview (STORAGE_LINKS=proxy),
 # so you need one public address: PUBLIC_URL.
 #
 # Required:
-#   PUBLIC_URL            Address people and CI use to reach Snapwise, e.g. https://snapwise.example.com
+#   PUBLIC_URL            Address people and CI use to reach Dejaview, e.g. https://dejaview.example.com
 #   POSTGRES_PASSWORD     Long random string
 #   SESSION_SECRET        Long random string
 #   S3_ACCESS_KEY         Key for the S3 store. You choose it. Long random string
@@ -18,34 +18,38 @@
 #   GITHUB_CLIENT_ID      From your GitHub App (not needed with AUTH=dev)
 #   GITHUB_CLIENT_SECRET  From your GitHub App (not needed with AUTH=dev)
 # Optional:
-#   GITHUB_APP_ID         From your GitHub App. With the key below: shows a "Snapwise" check on pull requests
+#   GITHUB_APP_ID         From your GitHub App. With the key below: shows a "Dejaview" check on pull requests
 #   GITHUB_APP_PRIVATE_KEY  The GitHub App's private key (.pem file) encoded as base64
 #   PR_COMMENTS            true (default) or false: the summary comment on pull requests
 #   RETENTION_DAYS         Days to keep builds and screenshots. Default 30. 0 keeps everything
 #   AUTH                  github (default), or dev to sign in without GitHub (testing only)
-#   SNAPWISE_IMAGE        Default ghcr.io/harrisondeo/snapwise:latest
-#   SNAPWISE_PORT         Port for Snapwise on this machine. Default 3000
+#   DEJAVIEW_IMAGE        Default ghcr.io/harrisondeo/dejaview:latest
+#   DEJAVIEW_PORT         Port for Dejaview on this machine. Default 3000
+#
+# Moving from Snapwise (the old name)? Keep the stack's name as it was, and set:
+#   DB_NAME=snapwise      the database user and name that already hold your data
+#   S3_BUCKET=snapwise    the bucket that already holds your screenshots
 
-name: snapwise
+name: dejaview
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: snapwise
+      POSTGRES_USER: ${DB_NAME:-dejaview}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      POSTGRES_DB: snapwise
+      POSTGRES_DB: ${DB_NAME:-dejaview}
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U snapwise -d snapwise"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   # S3-compatible store for screenshots. It has no published port: only the
-  # Snapwise containers can reach it.
+  # Dejaview containers can reach it.
   s3:
     image: chrislusf/seaweedfs:4.57
     restart: unless-stopped
@@ -58,17 +62,17 @@ services:
       - sh
       - -c
       - |
-        printf '{"identities":[{"name":"snapwise","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        printf '{"identities":[{"name":"dejaview","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
         exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024 -volume.max=0
     volumes:
       - objects:/data
 
   # Creates or updates the database tables and the bucket, then stops.
   migrate:
-    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    image: ${DEJAVIEW_IMAGE:-ghcr.io/harrisondeo/dejaview:latest}
     command: migrate
-    environment: &snapwise-env
-      DATABASE_URL: postgres://snapwise:${POSTGRES_PASSWORD}@db:5432/snapwise
+    environment: &dejaview-env
+      DATABASE_URL: postgres://${DB_NAME:-dejaview}:${POSTGRES_PASSWORD}@db:5432/${DB_NAME:-dejaview}
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
       AUTH: ${AUTH:-github}
@@ -79,7 +83,7 @@ services:
       PR_COMMENTS: ${PR_COMMENTS:-true}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
       STORAGE: s3
-      S3_BUCKET: snapwise
+      S3_BUCKET: ${S3_BUCKET:-dejaview}
       AWS_REGION: us-east-1
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
@@ -94,12 +98,12 @@ services:
 
   # The API and the review app.
   api:
-    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    image: ${DEJAVIEW_IMAGE:-ghcr.io/harrisondeo/dejaview:latest}
     restart: unless-stopped
     command: api
-    environment: *snapwise-env
+    environment: *dejaview-env
     ports:
-      - "${SNAPWISE_PORT:-3000}:3000"
+      - "${DEJAVIEW_PORT:-${SNAPWISE_PORT:-3000}}:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -111,10 +115,10 @@ services:
 
   # Compares screenshots in the background.
   worker:
-    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    image: ${DEJAVIEW_IMAGE:-ghcr.io/harrisondeo/dejaview:latest}
     restart: unless-stopped
     command: worker
-    environment: *snapwise-env
+    environment: *dejaview-env
     depends_on:
       migrate:
         condition: service_completed_successfully

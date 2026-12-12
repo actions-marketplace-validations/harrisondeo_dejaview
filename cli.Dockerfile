@@ -1,8 +1,8 @@
-# Snapwise screenshot tool (the `snapwise` command), with Chromium.
+# Dejaview screenshot tool (the `dejaview` command), with Chromium.
 # Every screenshot is drawn by the same browser and fonts. Use this image in CI.
 #
-# Build:  docker build -f cli.Dockerfile -t snapwise-cli .
-# Run:    docker run --rm -v "$PWD:/work" snapwise-cli capture -s storybook-static -o .snapwise/capture
+# Build:  docker build -f cli.Dockerfile -t dejaview-cli .
+# Run:    docker run --rm -v "$PWD:/work" dejaview-cli capture -s storybook-static -o .dejaview/capture
 
 # 1. Bundle the CLI into one JavaScript file, so the image needs no TypeScript
 #    tools and almost no node_modules.
@@ -26,7 +26,7 @@ COPY packages/cli packages/cli
 # playwright-core stays outside the bundle: it loads its own files at run time.
 # axe-core's script is read from disk and put into each story's page.
 RUN npx esbuild packages/cli/src/index.ts --bundle --platform=node --format=esm --target=node22 \
-      --external:playwright-core --outfile=/out/snapwise.mjs \
+      --external:playwright-core --outfile=/out/dejaview.mjs \
       --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
  && cp packages/theme/src/theme.css /out/theme.css \
  && mkdir -p /out/node_modules \
@@ -43,7 +43,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /out /app
 
-# git: `snapwise upload` reads the history to find the baseline. It may read
+# git: `dejaview upload` reads the history to find the baseline. It may read
 # repositories mounted from the host, whoever owns them.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
@@ -53,5 +53,5 @@ RUN apt-get update \
  && git config --system --add safe.directory '*'
 
 WORKDIR /work
-ENTRYPOINT ["node", "/app/snapwise.mjs"]
+ENTRYPOINT ["node", "/app/dejaview.mjs"]
 CMD ["--help"]

@@ -1,5 +1,5 @@
 {
-  "name": "@snapwise/example-storybook",
+  "name": "@dejaview/example-storybook",
   "private": true,
   "type": "module",
   "scripts": {

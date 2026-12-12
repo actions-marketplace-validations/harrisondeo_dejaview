@@ -127,7 +127,8 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const s = await findSession(svc.db, getCookie(c, SESSION_COOKIE));
     if (!s) throw new HttpError(401, 'Sign in to continue');
     // Cross-site form posts cannot set this header, so it blocks CSRF on writes.
-    if (c.req.method !== 'GET' && c.req.header('x-snapwise') !== '1') throw new HttpError(403, 'Missing x-snapwise header');
+    // x-snapwise: from pages loaded before the rename.
+    if (c.req.method !== 'GET' && c.req.header('x-dejaview') !== '1' && c.req.header('x-snapwise') !== '1') throw new HttpError(403, 'Missing x-dejaview header');
     c.set('session', s);
     await next();
   });
@@ -190,7 +191,7 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
       details = { repo: r.fullName, defaultBranch: r.defaultBranch, githubRepoId: r.id };
     }
     const [existing] = await projectsForRepo(svc.db, details.repo);
-    if (existing) throw new HttpError(409, `${details.repo} already has a Snapwise project.`, { projectId: existing.id });
+    if (existing) throw new HttpError(409, `${details.repo} already has a Dejaview project.`, { projectId: existing.id });
     const [sameName] = await svc.db.select({ id: project.id }).from(project).where(eq(project.name, details.repo));
     if (sameName) throw new HttpError(409, `A project called ${details.repo} already exists.`, { projectId: sameName.id });
     const { project: p, token } = await createProject(svc.db, { name: details.repo, ...details });

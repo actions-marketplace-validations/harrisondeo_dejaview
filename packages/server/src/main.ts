@@ -11,7 +11,7 @@ import { GitHubOidcVerifier } from './oidc.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 import { S3Storage } from './storage.ts';
 
-const usage = `Usage: snapwise-server <command>   (from the repository: npm run server -- <command>)
+const usage = `Usage: dejaview-server <command>   (from the repository: npm run server -- <command>)
   migrate                                   run database migrations
   create-project <name> [repo] [branch]     create a project and show its project token
   list-projects                             list projects with their GitHub repository
@@ -24,7 +24,7 @@ const usage = `Usage: snapwise-server <command>   (from the repository: npm run 
 const githubApp = (db: Db, config: Config) =>
   config.githubApp ? new GitHubChecks(db, { ...config.githubApp, publicUrl: config.publicUrl, comments: config.prComments }) : null;
 
-/** Post "Snapwise" checks on pull requests when the GitHub App is configured. */
+/** Post "Dejaview" checks on pull requests when the GitHub App is configured. */
 function statusListener(checks: GitHubChecks | null): Services['onStatus'] {
   if (!checks) {
     console.log('Pull request checks are off: set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to turn them on.');
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
 
   if (command === 'list-projects') {
     const rows = await db.select().from(project).orderBy(project.name);
-    if (!rows.length) console.log('No projects yet. Create one with: snapwise-server create-project <name> <owner/repo> <branch>');
+    if (!rows.length) console.log('No projects yet. Create one with: dejaview-server create-project <name> <owner/repo> <branch>');
     for (const p of rows) {
       console.log(`${p.name}  repo: ${p.repo ?? '(none: nobody can see it with GitHub sign-in)'}  branch: ${p.defaultBranch}`);
     }

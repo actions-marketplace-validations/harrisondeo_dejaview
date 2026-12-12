@@ -1,5 +1,5 @@
 {
-  "name": "snapwise",
+  "name": "dejaview",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -15,7 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/web/tsconfig.json && tsc -p examples/storybook/tsconfig.json",
     "demo": "bash scripts/demo.sh",
-    "snapwise": "tsx packages/cli/src/index.ts",
+    "dejaview": "tsx packages/cli/src/index.ts",
     "server": "tsx --env-file-if-exists=.env packages/server/src/main.ts",
     "web:build": "npm run build -w packages/web",
     "web:dev": "npm run dev -w packages/web",

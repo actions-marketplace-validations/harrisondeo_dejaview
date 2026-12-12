@@ -1,23 +1,23 @@
 # Build and publish the images
 
-Do this on your laptop. It builds the Snapwise images and pushes them to
+Do this on your laptop. It builds the Dejaview images and pushes them to
 GitHub Container Registry (ghcr.io). Your server then pulls them.
 
-[Back to the README](../README.md) · Next: [Deploy Snapwise](self-hosting.md)
+[Back to the README](../README.md) · Next: [Deploy Dejaview](self-hosting.md)
 
 ## The images
 
 | Image | What it is |
 | --- | --- |
-| `ghcr.io/harrisondeo/snapwise` | The server, worker and review app. Runs on your server |
-| `ghcr.io/harrisondeo/snapwise-cli` | The `snapwise` command with Chromium. Runs in CI |
+| `ghcr.io/harrisondeo/dejaview` | The server, worker and review app. Runs on your server |
+| `ghcr.io/harrisondeo/dejaview-cli` | The `dejaview` command with Chromium. Runs in CI |
 
 ## What you need
 
 - Docker Desktop (or Docker Engine), running. Or Podman: on macOS and Windows,
   run `podman machine start` first. On Linux, install `qemu-user-static` to
   build for ARM on an Intel/AMD computer.
-- This repository on your laptop: `git clone https://github.com/harrisondeo/snapwise.git`
+- This repository on your laptop: `git clone https://github.com/harrisondeo/dejaview.git`
 - A GitHub personal access token (classic) with the scopes `write:packages` and `read:packages`.
   Create it at **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**.
 
@@ -42,7 +42,7 @@ GitHub Container Registry (ghcr.io). Your server then pulls them.
    them. The first run takes some minutes.
 
 3. Check the result on GitHub: **your profile → Packages**. You see
-   `snapwise` and `snapwise-cli`.
+   `dejaview` and `dejaview-cli`.
 
 Each image gets two tags:
 
@@ -54,16 +54,16 @@ Each image gets two tags:
 New packages on GitHub are private. Your server and your CI must sign in to
 ghcr.io before they can pull the images:
 
-- **Portainer:** add ghcr.io as a registry. See [Deploy Snapwise](self-hosting.md#1-add-ghcrio-to-portainer).
+- **Portainer:** add ghcr.io as a registry. See [Deploy Dejaview](self-hosting.md#1-add-ghcrio-to-portainer).
 - **A server without Portainer:** run the `docker login` command from step 1 on the server, with a token that has `read:packages`.
-- **GitHub Actions:** use the [Snapwise GitHub Action](github-action.md).
+- **GitHub Actions:** use the [Dejaview GitHub Action](github-action.md).
 
 To skip this, you can make the packages public: **Package → Package settings → Change visibility**.
 
 ## Publish a new version
 
-After you change the code, run step 2 again. Then update Snapwise on your
-server. See [Update Snapwise](self-hosting.md#update-snapwise).
+After you change the code, run step 2 again. Then update Dejaview on your
+server. See [Update Dejaview](self-hosting.md#update-dejaview).
 
 ## Options
 

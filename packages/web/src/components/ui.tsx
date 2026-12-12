@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { icons } from '@snapwise/theme/icons';
+import { icons } from '@dejaview/theme/icons';
 import type { BuildStatus, BuildSummary } from '../types.ts';
 import { plural } from '../format.ts';
 

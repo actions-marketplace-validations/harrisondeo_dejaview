@@ -59,7 +59,7 @@ describe.skipIf(!enabled)('adding a project from the web app', () => {
   }
   const get = (cookie: string, path: string) => fetch(`${base}/api${path}`, { headers: { cookie } });
   const post = (cookie: string, path: string, body: unknown) =>
-    fetch(`${base}/api${path}`, { method: 'POST', headers: { cookie, 'x-snapwise': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    fetch(`${base}/api${path}`, { method: 'POST', headers: { cookie, 'x-dejaview': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
   beforeAll(async () => {
     work = await mkdtemp(join(tmpdir(), 'sw-newproj-'));
@@ -69,7 +69,7 @@ describe.skipIf(!enabled)('adding a project from the web app', () => {
     server = serve({
       fetch: (req) => {
         const auth = mode === 'github' ? githubAuth : new DevAuth();
-        return createApp(svc, { review: { auth, cipher, publicUrl: base, installUrl: async () => 'https://github.com/apps/snapwise/installations/new' } }).fetch(req);
+        return createApp(svc, { review: { auth, cipher, publicUrl: base, installUrl: async () => 'https://github.com/apps/dejaview/installations/new' } }).fetch(req);
       },
       port: 0,
     });
@@ -95,7 +95,7 @@ describe.skipIf(!enabled)('adding a project from the web app', () => {
     const cookie = await signIn();
     const body = await (await get(cookie, '/github/repos')).json() as { mode: string; installUrl: string; repos: { fullName: string; admin: boolean; projectId: string | null }[] };
     expect(body.mode).toBe('github');
-    expect(body.installUrl).toBe('https://github.com/apps/snapwise/installations/new');
+    expect(body.installUrl).toBe('https://github.com/apps/dejaview/installations/new');
     expect(body.repos).toHaveLength(152);
     expect(body.repos.find((r) => r.fullName === 'sam/site')).toMatchObject({ admin: true, projectId: project.id });
     expect(body.repos.find((r) => r.fullName === 'acme/repo-001')).toMatchObject({ admin: false, projectId: null });
@@ -123,10 +123,10 @@ describe.skipIf(!enabled)('adding a project from the web app', () => {
     expect((await post(cookie, '/projects', { repo: 'sam/site' })).status).toBe(201);
     const again = await post(cookie, '/projects', { repo: 'Sam/Site' });
     expect(again.status).toBe(409);
-    expect(((await again.json()) as { error: string }).error).toBe('sam/site already has a Snapwise project.');
+    expect(((await again.json()) as { error: string }).error).toBe('sam/site already has a Dejaview project.');
   });
 
-  it('needs the x-snapwise header to create', async () => {
+  it('needs the x-dejaview header to create', async () => {
     const cookie = await signIn();
     const res = await fetch(`${base}/api/projects`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ repo: 'sam/site' }) });
     expect(res.status).toBe(403);

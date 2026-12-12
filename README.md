@@ -1,13 +1,16 @@
-# Snapwise
+# Dejaview
 
-Snapwise finds visual changes in your Storybook. It takes a screenshot of every
+Dejaview finds visual changes in your Storybook. It takes a screenshot of every
 story, compares each screenshot with the approved version, and shows you what
-changed. You approve or reject each change in a web app. You run Snapwise
+changed. You approve or reject each change in a web app. You run Dejaview
 yourself, so there is no limit on the number of screenshots.
+
+Dejaview was called Snapwise. To move a running server, see
+[Moving from Snapwise](docs/self-hosting.md#moving-from-snapwise).
 
 ![The review app: the baseline and the new screenshot side by side, with the list of changes on the left](docs/images/review-side-by-side.png)
 
-## What Snapwise does
+## What Dejaview does
 
 - Takes screenshots of every story in Storybook 7 or newer. Storybook 6 also works
   if `features.buildStoriesJson` is on.
@@ -27,22 +30,22 @@ This is a proof of concept.
 
 | Part | Status |
 | --- | --- |
-| Screenshot tool (`snapwise` command) | Works |
+| Screenshot tool (`dejaview` command) | Works |
 | Local comparison report (no server) | Works |
 | Server: stores builds, screenshots and approvals | Works |
 | Review app: sign in, review and approve | Works |
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
 | Pass or fail check on GitHub pull requests | Works. Needs the GitHub App's App ID and private key |
 | Removes old builds and unused screenshots | Works. Once a day, keeps 30 days by default |
-| GitHub Action for CI | Works. See [The Snapwise GitHub Action](docs/github-action.md) |
-| Docker images and Compose files (works with Portainer) | Works. See [Build and publish the images](docs/publishing-images.md) and [Deploy Snapwise](docs/self-hosting.md) |
+| GitHub Action for CI | Works. See [The Dejaview GitHub Action](docs/github-action.md) |
+| Docker images and Compose files (works with Portainer) | Works. See [Build and publish the images](docs/publishing-images.md) and [Deploy Dejaview](docs/self-hosting.md) |
 | Your own S3 store (SeaweedFS) instead of AWS | Works, in the Docker Compose setup |
 
 ## How it works
 
 1. CI builds your Storybook.
-2. `snapwise capture` opens each story in Chromium and saves a screenshot.
-3. `snapwise upload` sends the screenshots to the Snapwise server. It sends
+2. `dejaview capture` opens each story in Chromium and saves a screenshot.
+3. `dejaview upload` sends the screenshots to the Dejaview server. It sends
    only screenshots the server does not already have.
 4. The server finds the last approved build on an earlier commit. This is the
    **baseline**. It compares each new screenshot with the baseline.
@@ -62,8 +65,8 @@ This is a proof of concept.
 | A GitHub App | — | Sign-in for a shared server. Not needed for local testing |
 
 Screenshots must always be taken on the same kind of machine. Different
-operating systems draw fonts differently, and Snapwise sees that as a change.
-In CI, use the `snapwise-cli` Docker image (or the [GitHub Action](docs/github-action.md), which uses it).
+operating systems draw fonts differently, and Dejaview sees that as a change.
+In CI, use the `dejaview-cli` Docker image (or the [GitHub Action](docs/github-action.md), which uses it).
 
 ## Try it in 5 minutes (no server)
 
@@ -76,7 +79,7 @@ npm run setup:browser
 npm run demo
 ```
 
-Then open `.snapwise/demo/report/index.html` in your browser.
+Then open `.dejaview/demo/report/index.html` in your browser.
 
 You see 22 changed, 2 new and 2 removed screenshots. The changes are a new
 button colour and more padding in cards. The pages under **Pages** show how
@@ -90,8 +93,8 @@ lets you sign in without GitHub.
 1. Install PostgreSQL 16 and create a user and a database:
 
    ```bash
-   sudo -u postgres psql -c "CREATE USER snapwise WITH PASSWORD 'snapwise' CREATEDB;"
-   sudo -u postgres createdb -O snapwise snapwise_dev
+   sudo -u postgres psql -c "CREATE USER dejaview WITH PASSWORD 'dejaview' CREATEDB;"
+   sudo -u postgres createdb -O dejaview dejaview_dev
    ```
 
 2. Copy the example settings. They work as they are:
@@ -123,50 +126,50 @@ lets you sign in without GitHub.
    upload becomes the baseline. The second upload is a pull request with changes.
 
    ```bash
-   export SNAPWISE_API_URL=http://localhost:3000
-   export SNAPWISE_TOKEN=sw_...   # the token from step 4
-   npm run snapwise -- upload -d .snapwise/demo/base --commit 1111111 --branch main --ancestors "" --wait
-   npm run snapwise -- upload -d .snapwise/demo/head --commit 2222222 --branch my-change --pr 1 --ancestors 1111111 --wait
+   export DEJAVIEW_API_URL=http://localhost:3000
+   export DEJAVIEW_TOKEN=sw_...   # the token from step 4
+   npm run dejaview -- upload -d .dejaview/demo/base --commit 1111111 --branch main --ancestors "" --wait
+   npm run dejaview -- upload -d .dejaview/demo/head --commit 2222222 --branch my-change --pr 1 --ancestors 1111111 --wait
    ```
 
 7. In the review app, open the project and then build #2.
 
-## Set up Snapwise for your team
+## Set up Dejaview for your team
 
 **The easy way, with Docker (recommended):**
 
 1. [Build and publish the images](docs/publishing-images.md) to ghcr.io, from your laptop.
 2. Create a GitHub App for sign-in (step 3 below).
-3. [Deploy Snapwise](docs/self-hosting.md) on your server, for example as a
+3. [Deploy Dejaview](docs/self-hosting.md) on your server, for example as a
    Portainer stack. Store screenshots in AWS S3, or in your own S3 store in the
    same stack.
 
-**On Kubernetes:** run Snapwise as one pod, with manifests for your
-infrastructure repository. See [Deploy Snapwise on Kubernetes](docs/kubernetes.md).
+**On Kubernetes:** run Dejaview as one pod, with manifests for your
+infrastructure repository. See [Deploy Dejaview on Kubernetes](docs/kubernetes.md).
 
 **Without Docker:** run the server with Node.js, with S3 and a database you
 already have. Follow the steps below.
 
 ### 1. Create the S3 bucket
 
-- Create a private bucket, for example `snapwise-screenshots`. Keep "Block all public access" on.
+- Create a private bucket, for example `dejaview-screenshots`. Keep "Block all public access" on.
 - You do not need CORS. Browsers load screenshots through signed links.
-- Do not add a lifecycle rule that deletes objects. Snapwise removes old data itself (see [Old builds and screenshots](#old-builds-and-screenshots)), and a rule could remove screenshots that the baseline still uses.
+- Do not add a lifecycle rule that deletes objects. Dejaview removes old data itself (see [Old builds and screenshots](#old-builds-and-screenshots)), and a rule could remove screenshots that the baseline still uses.
 
 ### 2. Create the database
 
-Create a PostgreSQL 16 database and a user that owns it. Snapwise creates its
+Create a PostgreSQL 16 database and a user that owns it. Dejaview creates its
 own tables, and a schema called `pgboss` for its job queue.
 
 ### 3. Create a GitHub App for sign-in and checks
 
 1. In GitHub, go to your organisation's **Settings → Developer settings → GitHub Apps → New GitHub App**.
-2. Set **Callback URL** to `https://<your Snapwise address>/auth/callback`.
-   Set **Setup URL** to `https://<your Snapwise address>/projects/new`, and tick
-   **Redirect on update**, so GitHub sends people back to Snapwise after they install the app.
+2. Set **Callback URL** to `https://<your Dejaview address>/auth/callback`.
+   Set **Setup URL** to `https://<your Dejaview address>/projects/new`, and tick
+   **Redirect on update**, so GitHub sends people back to Dejaview after they install the app.
 3. Under **Repository permissions**, set:
    - **Metadata: Read-only** (for sign-in),
-   - **Checks: Read and write** (for the "Snapwise" check on pull requests),
+   - **Checks: Read and write** (for the "Dejaview" check on pull requests),
    - **Pull requests: Read and write** (for the summary comment on pull requests).
 4. Create the app. Then:
    - create a **client secret**,
@@ -185,18 +188,18 @@ When the check works, make it required:
 
 1. In the repository, open **Settings → Rules → Rulesets → New ruleset → New branch ruleset**.
 2. **Target branches:** add `main` (or "Include default branch").
-3. Turn on **Require status checks to pass**, click **Add checks**, and choose **Snapwise**.
+3. Turn on **Require status checks to pass**, click **Add checks**, and choose **Dejaview**.
 4. Click **Create**.
 
 Pull requests with unreviewed visual changes then cannot be merged. The check
-turns green when every change is approved in Snapwise.
+turns green when every change is approved in Dejaview.
 
 You can also, or instead, make the CI job itself fail, as Chromatic does: run
-`snapwise upload` with `--fail-on-changes` on pull requests. The job fails
+`dejaview upload` with `--fail-on-changes` on pull requests. The job fails
 until the changes are approved and the job is re-run. Then require that job in
-the ruleset instead of, or as well as, the **Snapwise** check.
+the ruleset instead of, or as well as, the **Dejaview** check.
 
-| Snapwise build | Check on the pull request |
+| Dejaview build | Check on the pull request |
 | --- | --- |
 | Uploading or comparing | In progress |
 | No changes | Success |
@@ -223,12 +226,12 @@ after sign-in.
 
 ### 5. Add a project for each Storybook
 
-1. Open Snapwise and click **Add a project**.
+1. Open Dejaview and click **Add a project**.
 2. Click **Install or configure the app**, and choose the repositories on GitHub.
-   GitHub sends you back to Snapwise.
-3. Click **Add** next to the repository. Snapwise takes the name and the
+   GitHub sends you back to Dejaview.
+3. Click **Add** next to the repository. Dejaview takes the name and the
    default branch from GitHub. Only admins of a repository can add it.
-4. Copy the workflow that Snapwise shows into the repository (next step).
+4. Copy the workflow that Dejaview shows into the repository (next step).
 
 Without the web app, use the command instead. It shows a project token one time:
 
@@ -236,11 +239,11 @@ Without the web app, use the command instead. It shows a project token one time:
 npm run server -- create-project web-app my-org/web-app main
 ```
 
-### 6. Run Snapwise in CI
+### 6. Run Dejaview in CI
 
-On GitHub, use the Snapwise GitHub Action after the step that builds
+On GitHub, use the Dejaview GitHub Action after the step that builds
 Storybook. It needs no secret: with `id-token: write`, GitHub proves to
-Snapwise which repository the job runs in.
+Dejaview which repository the job runs in.
 
 ```yaml
 permissions:
@@ -252,29 +255,29 @@ permissions:
         with:
           fetch-depth: 0
       # ... install and build Storybook ...
-      - uses: harrisondeo/snapwise@main
+      - uses: harrisondeo/dejaview@main
         with:
-          api-url: ${{ vars.SNAPWISE_API_URL }}
+          api-url: ${{ vars.DEJAVIEW_API_URL }}
           viewports: 375x667,1280x800
 ```
 
-See [The Snapwise GitHub Action](docs/github-action.md) for the full workflow,
+See [The Dejaview GitHub Action](docs/github-action.md) for the full workflow,
 the settings and access to the private repository and image.
 
-In other CI systems, run the `snapwise-cli` Docker image yourself: see
+In other CI systems, run the `dejaview-cli` Docker image yourself: see
 [Send screenshots from CI](docs/self-hosting.md#send-screenshots-from-ci).
 
 ## Permissions
 
 | Who or what | Needs | Why |
 | --- | --- | --- |
-| Snapwise server → S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket | Store and read screenshots. Make signed links |
-| Snapwise server → PostgreSQL | Owner of its own database | Create tables and the job queue |
-| CI job on GitHub Actions | `id-token: write` in the workflow | GitHub proves which repository the job runs in. Snapwise gives it an upload token for that repository's project, valid for 2 hours |
+| Dejaview server → S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket | Store and read screenshots. Make signed links |
+| Dejaview server → PostgreSQL | Owner of its own database | Create tables and the job queue |
+| CI job on GitHub Actions | `id-token: write` in the workflow | GitHub proves which repository the job runs in. Dejaview gives it an upload token for that repository's project, valid for 2 hours |
 | Other CI | The project token only | Uploads go through signed links. CI never gets AWS keys |
 | GitHub App | Repository permissions **Metadata: Read-only**, **Checks: Read and write**, **Pull requests: Read and write** | Sign-in and each person's access to the repository. The check and the summary comment on pull requests |
-| A person who **views** builds | **Read** access to the GitHub repository | Snapwise copies access from GitHub |
-| A person who **approves** changes | **Write** access to the GitHub repository | Snapwise copies access from GitHub |
+| A person who **views** builds | **Read** access to the GitHub repository | Dejaview copies access from GitHub |
+| A person who **approves** changes | **Write** access to the GitHub repository | Dejaview copies access from GitHub |
 | A person who **changes project settings** | **Write** access by default. The server's `SETTINGS_ACCESS` can make it `read` or `admin` | Checks and comparison settings |
 | A person who **makes a new upload token or deletes a project** | **Admin** of the GitHub repository | The same people who can add the project |
 
@@ -287,12 +290,12 @@ The S3 permissions as an IAM policy:
     {
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::snapwise-screenshots/*"
+      "Resource": "arn:aws:s3:::dejaview-screenshots/*"
     },
     {
       "Effect": "Allow",
       "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::snapwise-screenshots"
+      "Resource": "arn:aws:s3:::dejaview-screenshots"
     }
   ]
 }
@@ -300,11 +303,11 @@ The S3 permissions as an IAM policy:
 
 Security notes:
 
-- Snapwise stores only a hash of each project token, so the token cannot be read back.
+- Dejaview stores only a hash of each project token, so the token cannot be read back.
 - Token-free uploads check GitHub's signature, that the token was made for this
   server (`PUBLIC_URL`), and the repository's name and GitHub id. A deleted
   repository's name, reused by someone else, gets no access.
-- Snapwise encrypts GitHub sign-in tokens before it stores them (AES-256-GCM).
+- Dejaview encrypts GitHub sign-in tokens before it stores them (AES-256-GCM).
 - Signed links to screenshots stop working after 1 hour.
 
 ## Settings
@@ -314,40 +317,40 @@ repository root. `.env.example` has working values for your own computer.
 
 | Setting | Required | Example | What it does |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Yes | `postgres://snapwise:pw@db:5432/snapwise` | The database |
-| `PUBLIC_URL` | Yes | `https://snapwise.example.com` | The address people use. Used in sign-in links |
+| `DATABASE_URL` | Yes | `postgres://dejaview:pw@db:5432/dejaview` | The database |
+| `PUBLIC_URL` | Yes | `https://dejaview.example.com` | The address people use. Used in sign-in links |
 | `PORT` | No | `3000` | The port the server listens on. Default `3000` |
 | `SESSION_SECRET` | Yes | A long random string | Encrypts stored GitHub tokens |
 | `AUTH` | No | `github` | `github` (default) or `dev`. `dev` signs you in without GitHub. Use `dev` only on your own computer |
 | `GITHUB_CLIENT_ID` | With `AUTH=github` | `Iv1.abc123` | From the GitHub App |
 | `GITHUB_CLIENT_SECRET` | With `AUTH=github` | — | From the GitHub App |
-| `GITHUB_APP_ID` | No | `123456` | From the GitHub App. With the key below, Snapwise shows a check on pull requests |
+| `GITHUB_APP_ID` | No | `123456` | From the GitHub App. With the key below, Dejaview shows a check on pull requests |
 | `GITHUB_APP_PRIVATE_KEY` | No | — | The GitHub App's private key: the `.pem` file as text, or encoded as base64 (`base64 < key.pem \| tr -d '\n'`) |
 | `PR_COMMENTS` | No | `false` | `true` (default): with the GitHub App, keep a comment on each pull request that lists the changed stories. `false` turns it off |
 | `STORAGE` | No | `s3` | `s3` (default) or `fs` (a local folder) |
-| `S3_BUCKET` | With `STORAGE=s3` | `snapwise-screenshots` | The bucket |
+| `S3_BUCKET` | With `STORAGE=s3` | `dejaview-screenshots` | The bucket |
 | `AWS_REGION` | With `STORAGE=s3` | `eu-west-2` | The bucket's region. AWS credentials come from the normal AWS sources, for example an IAM role |
 | `S3_ENDPOINT` | No | `http://s3:8333` | Only for an S3-compatible store that is not AWS. Leave empty for AWS |
-| `STORAGE_LINKS` | No | `proxy` | `direct` (default): browsers and CI use the S3 store's own signed links, so the store must be reachable. `proxy`: they upload and download through Snapwise, so the store can stay private |
+| `STORAGE_LINKS` | No | `proxy` | `direct` (default): browsers and CI use the S3 store's own signed links, so the store must be reachable. `proxy`: they upload and download through Dejaview, so the store can stay private |
 | `S3_PUBLIC_ENDPOINT` | No | `https://s3.example.com` | Only with `STORAGE_LINKS=direct`, when browsers and CI reach the store at a different address than the server does |
 | `S3_CREATE_BUCKET` | No | `true` | Create the bucket during `migrate`. For your own S3 store |
-| `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
-| `SIGNING_SECRET` | No | A long random string | Signs Snapwise's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
+| `FS_STORAGE_DIR` | With `STORAGE=fs` | `.dejaview/storage` | The folder for screenshots |
+| `SIGNING_SECRET` | No | A long random string | Signs Dejaview's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
 | `RETENTION_DAYS` | No | `30` | Days to keep builds and their screenshots. Default `30`. `0` keeps everything. See [Old builds and screenshots](#old-builds-and-screenshots) |
 | `SETTINGS_ACCESS` | No | `admin` | Who can change a project's settings, such as [accessibility checks](#accessibility-checks) and [story errors](#story-errors): `read` (anyone who can see the repository), `write` (default: anyone who can push to it) or `admin` (repository admins only) |
 
-The `snapwise` command uses:
+The `dejaview` command uses:
 
 | Setting | What it does |
 | --- | --- |
-| `SNAPWISE_API_URL` | The server address, for `upload` |
-| `SNAPWISE_TOKEN` | The project token, for `upload` |
+| `DEJAVIEW_API_URL` | The server address, for `upload` |
+| `DEJAVIEW_TOKEN` | The project token, for `upload` |
 
 ## Commands
 
 Run these from the repository root.
 
-### Screenshots: `npm run snapwise -- <command>`
+### Screenshots: `npm run dejaview -- <command>`
 
 | Command | What it does |
 | --- | --- |
@@ -375,7 +378,7 @@ Useful options for `upload`:
 | `--pr 12` | The pull request number. Approvals on a pull request apply to later pushes to it |
 | `--wait` | Waits for the comparison and prints the result |
 | `--fail-on-changes` | Waits, then fails (exit code 1) when changes need review or were rejected, like Chromatic. In GitHub Actions it also adds an annotation with the review link. After approving, re-run the job: approvals carry over and it passes |
-| `--commit`, `--branch`, `--ancestors` | Set these when you run outside a git repository. Otherwise Snapwise reads them from git |
+| `--commit`, `--branch`, `--ancestors` | Set these when you run outside a git repository. Otherwise Dejaview reads them from git |
 | `--build-key` | Use the same value for every shard of one CI run |
 
 ### Server: `npm run server -- <command>`
@@ -394,7 +397,7 @@ Useful options for `upload`:
 
 | Command | What it does |
 | --- | --- |
-| `npm run setup:browser` | Installs the Chromium version Snapwise needs |
+| `npm run setup:browser` | Installs the Chromium version Dejaview needs |
 | `npm run demo` | Builds the example Storybook two times and compares them |
 | `npm run storybook` | Opens the example Storybook on port 6006 |
 | `npm run web:build` | Builds the review app. The server shows it at `/` |
@@ -402,20 +405,20 @@ Useful options for `upload`:
 | `npm test` | Runs all tests. Server tests need PostgreSQL (see [Development](#development)) |
 | `npm run typecheck` | Checks types in all packages |
 
-## Writing stories for Snapwise
+## Writing stories for Dejaview
 
-Snapwise decides how to take each screenshot from the story:
+Dejaview decides how to take each screenshot from the story:
 
 | Story | Screenshot |
 | --- | --- |
 | Normal component story | Cropped to the component, with 8 pixels of space around it |
 | Story with `parameters: { layout: 'fullscreen' }` | The full page, including the part below the screen |
-| Story with the tag `snapwise-page` | The full page |
-| Story with the tag `snapwise-viewport` | Only what fits on the screen |
-| Story with the tag `snapwise-content` | Cropped to the content, also for fullscreen stories |
+| Story with the tag `dejaview-page` | The full page |
+| Story with the tag `dejaview-viewport` | Only what fits on the screen |
+| Story with the tag `dejaview-content` | Cropped to the content, also for fullscreen stories |
 | Story with the tag `no-snapshot` | No screenshot |
 
-To keep screenshots stable, Snapwise:
+To keep screenshots stable, Dejaview:
 
 - stops animations, transitions and the blinking text cursor,
 - sets the clock to 1 January 2024, 12:00 UTC,
@@ -451,7 +454,7 @@ Build status:
 | To review | Some changes are waiting for review |
 | Approved | All changes are approved |
 | Rejected | At least one change is rejected |
-| Failed | Snapwise could not process the build |
+| Failed | Dejaview could not process the build |
 
 The first build on the main branch is approved automatically. It becomes the
 first baseline. Removed stories need no review.
@@ -465,19 +468,19 @@ Open a project and choose the **Settings** tab:
 | Checks | The [accessibility](#accessibility-checks) and [story error](#story-errors) settings: Off, Warn or Fail |
 | Comparison | The colour threshold (0 to 1, default 0.1) and the smallest change, in percent of the pixels (default 0). Apply to new builds |
 | Connection | The repository and its default branch, with **Update from GitHub** for when the branch is renamed. Whether the GitHub App is installed, with a link to install it. **Make a new token** for CI that is not GitHub Actions: the old token stops working at once |
-| Access | Who can do what. Snapwise has no user list of its own: it uses the repository's access on GitHub |
+| Access | Who can do what. Dejaview has no user list of its own: it uses the repository's access on GitHub |
 | Delete project | Deletes every build and review. Type the project's name to confirm |
 
 Who can change what is in [Permissions](#permissions).
 
 ### The pull request comment
 
-With the GitHub App set up, Snapwise keeps one short comment on each pull
+With the GitHub App set up, Dejaview keeps one short comment on each pull
 request that has visual changes: the result, the counts and a link to the
 review. The changed stories are folded away in a collapsible list, each with
 a link straight to it in the review app.
 
-> ### 🟡 Snapwise: 2 visual changes to review
+> ### 🟡 Dejaview: 2 visual changes to review
 > Build #12 · 2 changed · [Open the review](#)
 >
 > <details><summary>2 changed stories</summary>
@@ -491,13 +494,13 @@ a link straight to it in the review app.
 
 The comment is updated, not posted again, when people review and on every
 new build. A pull request without visual changes, accessibility warnings or story errors gets no comment. The
-comment has no screenshots: they stay private in Snapwise. Set
+comment has no screenshots: they stay private in Dejaview. Set
 `PR_COMMENTS=false` to turn it off.
 
 ### When an approval carries over
 
 An approval is for one story's screenshot, not for a commit. On a later build
-of the same pull request (a new push, or a re-run), Snapwise keeps the
+of the same pull request (a new push, or a re-run), Dejaview keeps the
 approval when the new screenshot:
 
 - has exactly the same pixels as an approved one, or
@@ -512,14 +515,14 @@ approvals in the same way.
 
 ## Accessibility checks
 
-After each screenshot, Snapwise checks the story with
+After each screenshot, Dejaview checks the story with
 [axe-core](https://github.com/dequelabs/axe-core), the same checker as
 Storybook's accessibility add-on. It finds problems such as low colour
 contrast, missing labels and wrong heading order.
 
 ![The Accessibility tab: the problem element outlined on the screenshot, with the rule and how to fix it](docs/images/accessibility.png)
 
-Snapwise only reports **new** problems: problems the baseline did not have. A
+Dejaview only reports **new** problems: problems the baseline did not have. A
 problem is one rule broken by one element, in one story at one screen size.
 
 Each project has a setting on its **Settings** tab in the review app. It applies to new
@@ -538,13 +541,13 @@ shows the rule, how serious it is, a link that explains how to fix it, and
 the element, outlined on the screenshot.
 
 Accepting a problem covers only that rule on that element. On later pushes to
-the same pull request, Snapwise keeps the decision only for exactly the same
+the same pull request, Dejaview keeps the decision only for exactly the same
 problem. A new element, or another rule, needs a new review. After a merge,
 the build on `main` has the problems too, so they are no longer new.
 
-Snapwise reads the same story settings as Storybook's accessibility add-on:
+Dejaview reads the same story settings as Storybook's accessibility add-on:
 
-| In `parameters.a11y` | What Snapwise does |
+| In `parameters.a11y` | What Dejaview does |
 | --- | --- |
 | `test: 'off'` or `disable: true` | Does not check the story |
 | `test: 'todo'` | Checks the story, but its problems are only warnings, also with the Fail setting |
@@ -554,7 +557,7 @@ Good to know:
 
 - When the baseline was taken before the check existed, or with `--no-a11y`,
   every problem counts as new. Run a build on `main` first.
-- If axe-core cannot check a story, Snapwise shows that as a problem, so a
+- If axe-core cannot check a story, Dejaview shows that as a problem, so a
   story is never skipped without anyone seeing it.
 - The local `compare-local` report does not show accessibility problems.
 - An automated check finds only part of all accessibility problems. It does
@@ -562,7 +565,7 @@ Good to know:
 
 ## Story errors
 
-While each story loads, Snapwise records:
+While each story loads, Dejaview records:
 
 - **Uncaught errors**: errors the story throws, and promises nothing catches.
 - **Console errors**: anything the story logs with `console.error`, such as
@@ -570,7 +573,7 @@ While each story loads, Snapwise records:
 - **Failed requests**: requests that fail or answer with a 4xx or 5xx status,
   such as a missing image or font.
 
-Like accessibility, Snapwise only reports **new** errors: errors the same
+Like accessibility, Dejaview only reports **new** errors: errors the same
 story did not have in the baseline. Errors are compared by their message, or
 by the address for a failed request.
 
@@ -581,7 +584,7 @@ carries over in the same way as an accessibility problem.
 
 Good to know:
 
-- To skip one story, give it the `snapwise-no-errors` tag. To skip all of
+- To skip one story, give it the `dejaview-no-errors` tag. To skip all of
   them, pass `--no-errors` to `capture`.
 - Stories that do not render at all are still capture failures, as before.
 - When the baseline was taken before the check existed, every error counts as
@@ -597,7 +600,7 @@ The worker removes old data once a day (and one minute after it starts):
   and shared by every build with the same pixels, so a screenshot that a newer
   build still uses always stays.
 
-Snapwise always keeps:
+Dejaview always keeps:
 
 - the newest accepted build on the main branch: the baseline that new pull
   requests compare with, however old it is;
@@ -607,21 +610,21 @@ Snapwise always keeps:
 
 A pull request run on GitHub compares with the newest `main` build, so pull
 requests keep working however old the branch is. To see what would go, run
-`snapwise-server cleanup --dry-run`. To keep everything, set `RETENTION_DAYS=0`.
+`dejaview-server cleanup --dry-run`. To keep everything, set `RETENTION_DAYS=0`.
 
 ## Project layout
 
 | Folder | What it contains |
 | --- | --- |
 | `packages/core` | Shared code: story lists, image comparison, changed areas |
-| `packages/cli` | The `snapwise` command and the HTML report |
+| `packages/cli` | The `dejaview` command and the HTML report |
 | `packages/server` | The API, database, storage and background worker |
 | `packages/web` | The review app (React) |
 | `packages/theme` | Colours, styles and icons shared by the report and the review app |
 | `examples/storybook` | An example Storybook with components and full pages |
 | `scripts/demo.sh` | The demo script |
 | `Dockerfile` | The server image |
-| `cli.Dockerfile` | The `snapwise-cli` image, for CI |
+| `cli.Dockerfile` | The `dejaview-cli` image, for CI |
 | `deploy/` | Compose files for your server (also for Portainer) |
 | `scripts/publish-images.sh` | Builds the images and publishes them to ghcr.io |
 | `docs/` | Guides: [publishing the images](docs/publishing-images.md) and [deploying](docs/self-hosting.md) |
@@ -635,7 +638,7 @@ npm test
 ```
 
 The server tests use the database
-`postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_test`. Create it like the
+`postgres://dejaview:dejaview@127.0.0.1:5432/dejaview_test`. Create it like the
 database in [Run the server on your computer](#run-the-server-on-your-computer).
 To use a different database, set `TEST_DATABASE_URL`. If the database is not
 available, the server tests are skipped.
@@ -645,7 +648,7 @@ available, the server tests are skipped.
 | Problem | Fix |
 | --- | --- |
 | `Missing script: "setup:browser"` | Your copy is older than this README. Run `git pull`, then `npm install` |
-| `Chromium for Snapwise is not installed` | Run `npm run setup:browser` |
+| `Chromium for Dejaview is not installed` | Run `npm run setup:browser` |
 | `npm warn EBADENGINE Unsupported engine` | Your Node.js is too old. Install Node.js 22.12 or newer. With nvm: `nvm install` in the repository folder |
 | `Not in a git repository` when you upload | Run inside a git repository, or set `--commit`, `--branch` and `--ancestors` |
 | Every screenshot shows as changed | Screenshots were taken on a different kind of machine or browser version. Always use the same Docker image. Then approve the changes one time on `main` |
@@ -655,4 +658,4 @@ available, the server tests are skipped.
 
 ## License
 
-Snapwise is open source under the [MIT License](LICENSE).
+Dejaview is open source under the [MIT License](LICENSE).

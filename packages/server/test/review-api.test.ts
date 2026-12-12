@@ -60,7 +60,7 @@ describe.skipIf(!enabled)('review API', () => {
 
   const api = (cookie: string) => ({
     get: (path: string) => fetch(`${base}/api${path}`, { headers: { cookie } }),
-    post: (path: string, body: unknown, extra: Record<string, string> = { 'x-snapwise': '1' }) =>
+    post: (path: string, body: unknown, extra: Record<string, string> = { 'x-dejaview': '1' }) =>
       fetch(`${base}/api${path}`, { method: 'POST', headers: { cookie, 'content-type': 'application/json', ...extra }, body: JSON.stringify(body) }),
   });
 

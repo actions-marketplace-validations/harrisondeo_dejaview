@@ -40,7 +40,7 @@ export function BuildsPage() {
         {first.error ? <ErrorBox error={first.error} onRetry={first.reload} />
           : !first.data ? <Spinner />
           : !builds.length ? (
-            <EmptyState title="No builds yet">Run <code>snapwise upload</code> from CI to create the first build.</EmptyState>
+            <EmptyState title="No builds yet">Run <code>dejaview upload</code> from CI to create the first build.</EmptyState>
           ) : (
             <div className="sw-table-wrap">
               <table className="sw-table">

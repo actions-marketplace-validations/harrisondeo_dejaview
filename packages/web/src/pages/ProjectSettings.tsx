@@ -145,26 +145,26 @@ function ConnectionSection({ project, connection, onSaved }: { project: Project;
           </Row>
           <Row label="GitHub App">
             {!app ? (
-              <p className="sw-muted">Not set up on this Snapwise server, so pull requests get no check or comment. The server needs GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY.</p>
+              <p className="sw-muted">Not set up on this Dejaview server, so pull requests get no check or comment. The server needs GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY.</p>
             ) : app.installed === false ? (
               <>
                 <div className="sw-inline"><span className="sw-state bad"><Icon name="x" />Not installed on {project.repo}</span>
                   {app.installUrl && <a className="sw-button" href={app.installUrl} target="_blank" rel="noreferrer">Install it ↗</a>}</div>
-                <p className="sw-muted">Without it, pull requests get no Snapwise check or comment. A repository admin installs it.</p>
+                <p className="sw-muted">Without it, pull requests get no Dejaview check or comment. A repository admin installs it.</p>
               </>
             ) : app.installed === null ? (
               <p className="sw-muted">Could not ask GitHub whether the app is installed. Try again later.</p>
             ) : (
               <>
                 <span className="sw-state good"><Icon name="check" />Installed</span>
-                <p className="sw-muted">Pull requests get a Snapwise check{app.comments ? ' and a comment with the result' : '. Comments are off on this server (PR_COMMENTS=false)'}.</p>
+                <p className="sw-muted">Pull requests get a Dejaview check{app.comments ? ' and a comment with the result' : '. Comments are off on this server (PR_COMMENTS=false)'}.</p>
               </>
             )}
           </Row>
           <Row label="Uploads">
             <p className="sw-muted">
-              GitHub Actions needs no token: the workflow proves to Snapwise which repository it runs in.
-              Other CI uses the project's upload token as <code>SNAPWISE_TOKEN</code>.
+              GitHub Actions needs no token: the workflow proves to Dejaview which repository it runs in.
+              Other CI uses the project's upload token as <code>DEJAVIEW_TOKEN</code>.
             </p>
             {token ? (
               <div className="sw-codeblock">
@@ -198,7 +198,7 @@ function Access({ project, auth, repoUrl }: { project: Project; auth: 'github' |
   }
   const you = project.canManage ? 'You are an admin of the repository.' : project.permission === 'write' ? 'You have write access to the repository.' : 'You can see the repository, but not change it.';
   return (
-    <Section title="Access" intro={<>Snapwise uses the repository's access on GitHub: there is no separate list of people. {you}</>}>
+    <Section title="Access" intro={<>Dejaview uses the repository's access on GitHub: there is no separate list of people. {you}</>}>
       <table className="sw-access">
         <tbody>
           <tr><td>See builds</td><td>{WHO.read}</td></tr>

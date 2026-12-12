@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/jetbrains-mono';
-import '@snapwise/theme/theme.css';
+import '@dejaview/theme/theme.css';
 import './app.css';
 import { BuildsPage } from './pages/Builds.tsx';
 import { ProjectSettingsPage } from './pages/ProjectSettings.tsx';

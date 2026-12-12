@@ -15,7 +15,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   const res = await fetch(`/api${path}`, {
     method: options.method ?? 'GET',
     credentials: 'same-origin',
-    headers: { 'x-snapwise': '1', ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-dejaview': '1', ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
   if (res.status === 401) {

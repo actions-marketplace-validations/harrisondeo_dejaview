@@ -3,23 +3,23 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: snapwise
+  name: dejaview
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 25m
     # cert-manager.io/cluster-issuer: letsencrypt
 spec:
   ingressClassName: nginx
   tls:
-    - hosts: [snapwise.example.com]
-      secretName: snapwise-tls
+    - hosts: [dejaview.example.com]
+      secretName: dejaview-tls
   rules:
-    - host: snapwise.example.com
+    - host: dejaview.example.com
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: snapwise
+                name: dejaview
                 port:
                   name: http

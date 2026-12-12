@@ -5,7 +5,7 @@ import { SettingsPage } from './pages/Settings';
 import { SignInPage } from './pages/SignIn';
 
 /**
- * Full-page compositions. The fullscreen layout tells Snapwise to capture the
+ * Full-page compositions. The fullscreen layout tells Dejaview to capture the
  * whole page, including anything below the fold.
  */
 const meta = {

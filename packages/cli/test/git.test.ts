@@ -53,11 +53,11 @@ describe('upload network errors', () => {
     writeFileSync(join(dir, 'images', 'a.png'), 'x');
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ version: 1, storybookUrl: '', capturedAt: '', snapshots: [{ storyId: 'a--b', title: 'A', name: 'B', viewport: '1x1', hash: 'a'.repeat(64), file: 'images/a.png', width: 1, height: 1, flaky: false }] }));
     const fakeFetch = (async (url: string) => {
-      if (url.includes('/missing')) return Response.json({ uploads: [{ hash: 'a'.repeat(64), url: 'http://localhost:8333/snapwise/x' }] });
+      if (url.includes('/missing')) return Response.json({ uploads: [{ hash: 'a'.repeat(64), url: 'http://localhost:8333/dejaview/x' }] });
       if (url.includes('/builds')) return Response.json({ build: { id: 'b1', number: 1, status: 'uploading' } });
       throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
     }) as unknown as typeof fetch;
-    await expect(upload({ dir, apiUrl: 'https://snapwise.example.com', token: 't', commitSha: 'abc1234', branch: 'main', ancestors: [], buildKey: 'k', fetchFn: fakeFetch }))
+    await expect(upload({ dir, apiUrl: 'https://dejaview.example.com', token: 't', commitSha: 'abc1234', branch: 'main', ancestors: [], buildKey: 'k', fetchFn: fakeFetch }))
       .rejects.toThrow(/Could not reach http:\/\/localhost:8333 \(ECONNREFUSED\)\. This is where screenshots are uploaded/);
     rmSync(dir, { recursive: true, force: true });
   });
@@ -66,7 +66,7 @@ describe('upload network errors', () => {
 describe('--fail-on-changes outcome', () => {
   it('passes with no changes or all approved, fails otherwise', async () => {
     const { outcomeFor } = await import('../src/upload.ts');
-    const url = 'https://snapwise.example.com/builds/b1';
+    const url = 'https://dejaview.example.com/builds/b1';
     expect(outcomeFor({ status: 'passed', counts: {}, reviewUrl: url })).toEqual({ ok: true, message: 'No visual changes.' });
     expect(outcomeFor({ status: 'approved', counts: { changed: 3, new: 1 }, reviewUrl: url })).toMatchObject({ ok: true, message: 'All 4 visual changes are approved.' });
     const review = outcomeFor({ status: 'changes', counts: { pending: 24 }, reviewUrl: url });

@@ -11,7 +11,7 @@ const endpoint = process.env.TEST_S3_ENDPOINT;
 // A fresh self-hosted store can be slow on its first write, so allow more time.
 describe.skipIf(!endpoint)('S3Storage against a real S3 server', { timeout: 30_000 }, () => {
   const storage = new S3Storage({
-    bucket: process.env.TEST_S3_BUCKET ?? 'snapwise-test',
+    bucket: process.env.TEST_S3_BUCKET ?? 'dejaview-test',
     region: process.env.AWS_REGION ?? 'us-east-1',
     endpoint,
     publicEndpoint: endpoint,

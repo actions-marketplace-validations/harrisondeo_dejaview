@@ -1,5 +1,5 @@
 {
-  "name": "@snapwise/web",
+  "name": "@dejaview/web",
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
@@ -18,7 +18,7 @@
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
-    "@snapwise/theme": "0.1.0",
+    "@dejaview/theme": "0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^7.18.7"

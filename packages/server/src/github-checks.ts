@@ -3,15 +3,15 @@ import { and, eq, max } from 'drizzle-orm';
 import type { BuildCounts } from './builds.ts';
 import type { Db } from './db/client.ts';
 import { build, diff, project, type Build } from './db/schema.ts';
-import { changesPhrase, COMMENT_MARKER, commentBodyFor, issueFacts, warningsPhrase } from './github-comment.ts';
+import { changesPhrase, COMMENT_MARKER, OLD_COMMENT_MARKER, commentBodyFor, issueFacts, warningsPhrase } from './github-comment.ts';
 
-export const CHECK_NAME = 'Snapwise';
+export const CHECK_NAME = 'Dejaview';
 
 export interface GitHubChecksOptions {
   appId: string;
   /** The GitHub App's private key: PEM text, or the PEM file encoded as base64. */
   privateKey: string;
-  /** Snapwise's public address, for the check's Details link. */
+  /** Dejaview's public address, for the check's Details link. */
   publicUrl: string;
   /** Keep a summary comment on each pull request. Default true. */
   comments?: boolean;
@@ -45,7 +45,7 @@ export function checkStateFor(b: Build, counts: BuildCounts, reviewUrl: string):
   ].filter(Boolean).join(' · ');
   const warnings = warningsPhrase(counts);
   const warn = warnings ? ` · ${warnings}` : '';
-  const link = `[Open the build in Snapwise](${reviewUrl})`;
+  const link = `[Open the build in Dejaview](${reviewUrl})`;
   switch (b.status) {
     case 'uploading':
       return { status: 'in_progress', title: 'Uploading screenshots', summary: `Build #${b.number} is receiving screenshots.\n\n${link}` };
@@ -58,12 +58,12 @@ export function checkStateFor(b: Build, counts: BuildCounts, reviewUrl: string):
     case 'changes':
       return {
         status: 'completed', conclusion: 'action_required', title: `${cap(changesPhrase(counts.pending, counts.a11yPending, counts.errorsPending))} to review`,
-        summary: `Build #${b.number}: ${facts}.\n\nApprove or reject them in Snapwise. This check turns green when every one is approved.\n\n${link}`,
+        summary: `Build #${b.number}: ${facts}.\n\nApprove or reject them in Dejaview. This check turns green when every one is approved.\n\n${link}`,
       };
     case 'rejected':
       return { status: 'completed', conclusion: 'failure', title: `${cap(changesPhrase(counts.rejected, counts.a11yRejected, counts.errorsRejected))} rejected`, summary: `Build #${b.number}: ${facts}. A reviewer rejected some changes.\n\n${link}` };
     case 'failed':
-      return { status: 'completed', conclusion: 'failure', title: 'Snapwise could not process this build', summary: `${b.error ?? 'Unknown error'}\n\n${link}` };
+      return { status: 'completed', conclusion: 'failure', title: 'Dejaview could not process this build', summary: `${b.error ?? 'Unknown error'}\n\n${link}` };
   }
 }
 
@@ -75,7 +75,7 @@ function readKey(value: string): KeyObject {
 const b64url = (data: string | Buffer) => Buffer.from(data).toString('base64url');
 
 /**
- * Keeps a "Snapwise" check run on each build's commit in step with the
+ * Keeps a "Dejaview" check run on each build's commit in step with the
  * build's status, as the GitHub App. Problems with GitHub are logged, never
  * thrown: they must not stop an upload or a review.
  */
@@ -118,7 +118,7 @@ export class GitHubChecks {
         authorization: `Bearer ${init.token}`,
         accept: 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
-        'user-agent': 'snapwise',
+        'user-agent': 'dejaview',
         ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -233,13 +233,13 @@ export class GitHubChecks {
     this.commentIds.set(key, ((await res.json()) as { id: number }).id);
   }
 
-  /** Snapwise's comment on the pull request, if there is one. */
+  /** Dejaview's comment on the pull request, if there is one. */
   private async findComment(repo: string, pr: number, token: string): Promise<number | undefined> {
     for (let page = 1; page <= 10; page++) {
       const res = await this.github(`/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`, { token });
       if (!res.ok) return undefined;
       const comments = (await res.json()) as { id: number; body?: string; performed_via_github_app?: { id: number } | null }[];
-      const ours = comments.find((c) => c.body?.startsWith(COMMENT_MARKER) && String(c.performed_via_github_app?.id ?? this.options.appId) === this.options.appId);
+      const ours = comments.find((c) => (c.body?.startsWith(COMMENT_MARKER) || c.body?.startsWith(OLD_COMMENT_MARKER)) && String(c.performed_via_github_app?.id ?? this.options.appId) === this.options.appId);
       if (ours) return ours.id;
       if (comments.length < 100) return undefined;
     }

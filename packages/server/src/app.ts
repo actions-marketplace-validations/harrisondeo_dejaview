@@ -89,7 +89,7 @@ export interface AppOptions {
     verifier: GitHubOidcVerifier;
     /** Signs the short-lived upload tokens. */
     secret: string;
-    /** Snapwise's public address, for messages. */
+    /** Dejaview's public address, for messages. */
     publicUrl: string;
   };
 }
@@ -168,7 +168,7 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
 
   app.route('/api/ci', ci);
 
-  // Snapwise's own signed links: for local-folder storage and for proxy mode.
+  // Dejaview's own signed links: for local-folder storage and for proxy mode.
   if (hasLinks(svc.storage)) {
     const storage = svc.storage;
     const keyFrom = (c: Context) => decodeURIComponent(c.req.path.slice('/api/storage/'.length));

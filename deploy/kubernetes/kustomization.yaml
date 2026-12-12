@@ -1,4 +1,4 @@
-# Snapwise on Kubernetes: one pod with the API and the worker.
+# Dejaview on Kubernetes: one pod with the API and the worker.
 # Guide: docs/kubernetes.md
 #
 #   kubectl apply -k deploy/kubernetes
@@ -8,7 +8,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: snapwise
+namespace: dejaview
 
 resources:
   - namespace.yaml
@@ -18,12 +18,12 @@ resources:
   - service.yaml
   - ingress.yaml
 
-# Pin the version you tested. Change newTag to update Snapwise.
+# Pin the version you tested. Change newTag to update Dejaview.
 images:
-  - name: ghcr.io/harrisondeo/snapwise
+  - name: ghcr.io/harrisondeo/dejaview
     newTag: latest
 
 labels:
   - pairs:
-      app.kubernetes.io/name: snapwise
+      app.kubernetes.io/name: dejaview
     includeSelectors: true

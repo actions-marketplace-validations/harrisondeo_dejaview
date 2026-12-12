@@ -1,5 +1,5 @@
 import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { compareImages, type A11yResult, type StoryError } from '@snapwise/core';
+import { compareImages, type A11yResult, type StoryError } from '@dejaview/core';
 import type { Db } from './db/client.ts';
 import { build, diff, image, issue, project, review, snapshot, type Build, type Diff, type Issue, type IssueKind, type Project, type Snapshot } from './db/schema.ts';
 import { ACCEPTED, selectBaseBuild, statusFromDecisions } from './baseline.ts';

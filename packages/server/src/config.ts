@@ -40,13 +40,13 @@ export type SettingsAccess = 'read' | 'write' | 'admin';
  *   S3_ENDPOINT, S3_PUBLIC_ENDPOINT               only for self-hosted S3 servers
  *   S3_CREATE_BUCKET   "true" to create the bucket during `migrate` (self-hosted S3)
  *   STORAGE_LINKS      "direct" (default): browsers and CI use S3's own signed links.
- *                      "proxy": they use Snapwise's links, and S3 can stay private.
+ *                      "proxy": they use Dejaview's links, and S3 can stay private.
  *   FS_STORAGE_DIR                                for STORAGE=fs
- *   SIGNING_SECRET     optional key for Snapwise's own links (default: derived from SESSION_SECRET)
+ *   SIGNING_SECRET     optional key for Dejaview's own links (default: derived from SESSION_SECRET)
  *   SESSION_SECRET     encrypts stored GitHub tokens (any long random string)
  *   AUTH               "github" (default) or "dev" (no sign-in check; local only)
  *   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET        for AUTH=github (the GitHub App's OAuth credentials)
- *   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY         optional: show a "Snapwise" check on pull requests.
+ *   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY         optional: show a "Dejaview" check on pull requests.
  *                      The key is the GitHub App's .pem file, as text or base64.
  *   PR_COMMENTS        "true" (default) or "false": with the GitHub App, keep a comment on each
  *                      pull request that lists the changed stories.
@@ -66,14 +66,15 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const port = Number(env.PORT ?? 3000);
   const publicUrl = (env.PUBLIC_URL ?? `http://localhost:${port}`).replace(/\/+$/, '');
   const kind = env.STORAGE ?? 's3';
-  // Key for Snapwise's own signed links. Derived from SESSION_SECRET unless set.
+  // Key for Dejaview's own signed links. Derived from SESSION_SECRET unless set.
+  // "snapwise" is the old name. Keep it: changing it would break links and sign-ins already handed out.
   const signingSecret = () => env.SIGNING_SECRET
     || createHash('sha256').update(`snapwise-links:${required('SESSION_SECRET')}`).digest('hex');
   const links = env.STORAGE_LINKS ?? 'direct';
   if (links !== 'direct' && links !== 'proxy') throw new Error('STORAGE_LINKS must be "direct" or "proxy"');
   let storage: Storage;
   if (kind === 'fs') {
-    storage = new FsStorage(env.FS_STORAGE_DIR ?? '.snapwise/storage', publicUrl, signingSecret());
+    storage = new FsStorage(env.FS_STORAGE_DIR ?? '.dejaview/storage', publicUrl, signingSecret());
   } else {
     const s3 = new S3Storage({
       bucket: required('S3_BUCKET'),

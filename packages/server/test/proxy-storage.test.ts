@@ -57,7 +57,7 @@ describe.skipIf(!enabled)('proxy mode: the store stays private', () => {
     await rm(work, { recursive: true, force: true });
   });
 
-  it('uploads through Snapwise into the private store, and compares from it', async () => {
+  it('uploads through Dejaview into the private store, and compares from it', async () => {
     const { token } = await createProject(svc.db, { name: 'web', repo: 'acme/web' });
     const send = async (colour: typeof BLUE, commit: string, extra: { branch?: string; pr?: number; ancestors?: string[] } = {}) => {
       const dir = await makeCapture(join(work, commit), { 'button--primary': colour });
@@ -95,12 +95,12 @@ describe.skipIf(!enabled)('proxy mode: the store stays private', () => {
 });
 
 describe('STORAGE_LINKS setting', () => {
-  const env = { DATABASE_URL: 'postgres://x', SESSION_SECRET: 's', AUTH: 'dev', STORAGE: 's3', S3_BUCKET: 'snapwise', AWS_REGION: 'us-east-1', S3_ENDPOINT: 'http://s3:8333', AWS_ACCESS_KEY_ID: 'k', AWS_SECRET_ACCESS_KEY: 'v', PUBLIC_URL: 'https://snapwise.example.com' };
+  const env = { DATABASE_URL: 'postgres://x', SESSION_SECRET: 's', AUTH: 'dev', STORAGE: 's3', S3_BUCKET: 'dejaview', AWS_REGION: 'us-east-1', S3_ENDPOINT: 'http://s3:8333', AWS_ACCESS_KEY_ID: 'k', AWS_SECRET_ACCESS_KEY: 'v', PUBLIC_URL: 'https://dejaview.example.com' };
 
-  it('proxy: links point at Snapwise, never at the store', async () => {
+  it('proxy: links point at Dejaview, never at the store', async () => {
     const config = loadConfig({ ...env, STORAGE_LINKS: 'proxy' });
     expect(config.storage).toBeInstanceOf(ProxyStorage);
-    expect(new URL(await config.storage.presignPut('images/ab/x.png', 'image/png')).origin).toBe('https://snapwise.example.com');
+    expect(new URL(await config.storage.presignPut('images/ab/x.png', 'image/png')).origin).toBe('https://dejaview.example.com');
   });
 
   it('direct (default): links point at the store', async () => {

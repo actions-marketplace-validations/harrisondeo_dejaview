@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: snapwise
+  name: dejaview
 spec:
   replicas: 1
   # Stop the old pod before the new one updates the database.
@@ -17,7 +17,7 @@ spec:
       labels:
         app.kubernetes.io/component: server
     spec:
-      serviceAccountName: snapwise
+      serviceAccountName: dejaview
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000 # the image's "node" user
@@ -30,13 +30,13 @@ spec:
       initContainers:
         # Creates or updates the database tables, then stops.
         - name: migrate
-          image: ghcr.io/harrisondeo/snapwise:latest
+          image: ghcr.io/harrisondeo/dejaview:latest
           args: [migrate]
           envFrom:
             - configMapRef:
-                name: snapwise
+                name: dejaview
             - secretRef:
-                name: snapwise
+                name: dejaview
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -46,7 +46,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             - name: db-ca
-              mountPath: /etc/snapwise
+              mountPath: /etc/dejaview
               readOnly: true
           resources:
             requests: { cpu: 50m, memory: 128Mi }
@@ -55,13 +55,13 @@ spec:
       containers:
         # The API and the review app, on port 3000.
         - name: api
-          image: ghcr.io/harrisondeo/snapwise:latest
+          image: ghcr.io/harrisondeo/dejaview:latest
           args: [api]
           envFrom:
             - configMapRef:
-                name: snapwise
+                name: dejaview
             - secretRef:
-                name: snapwise
+                name: dejaview
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -71,7 +71,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             - name: db-ca
-              mountPath: /etc/snapwise
+              mountPath: /etc/dejaview
               readOnly: true
           ports:
             - name: http
@@ -93,13 +93,13 @@ spec:
 
         # Compares screenshots in the background, and removes old builds once a day.
         - name: worker
-          image: ghcr.io/harrisondeo/snapwise:latest
+          image: ghcr.io/harrisondeo/dejaview:latest
           args: [worker]
           envFrom:
             - configMapRef:
-                name: snapwise
+                name: dejaview
             - secretRef:
-                name: snapwise
+                name: dejaview
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -109,7 +109,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             - name: db-ca
-              mountPath: /etc/snapwise
+              mountPath: /etc/dejaview
               readOnly: true
           resources:
             requests: { cpu: 250m, memory: 256Mi }
@@ -123,5 +123,5 @@ spec:
         # Optional: the pod starts without it.
         - name: db-ca
           configMap:
-            name: snapwise-db-ca
+            name: dejaview-db-ca
             optional: true

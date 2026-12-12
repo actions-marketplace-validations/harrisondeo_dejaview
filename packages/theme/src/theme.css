@@ -1,6 +1,7 @@
 /*
- * Snapwise theme.
- * Graphite: black, white and greys; only status colours carry colour. Light and dark.
+ * Dejaview theme.
+ * Graphite with Tangerine: black, white and greys, with tangerine for the logo,
+ * main buttons and links. Status colours carry the rest. Light and dark.
  * Tokens are prefixed --sw-; components are prefixed .sw-.
  */
 :root {
@@ -19,11 +20,16 @@
   --sw-text-2: #5d5d66;
   --sw-text-3: #8b8b94;
 
-  --sw-accent: #18181b;
-  --sw-accent-hover: #34343a;
-  --sw-accent-soft: #efeff1;
-  --sw-accent-text: #ffffff;
-  --sw-focus: 0 0 0 3px rgb(24 24 27 / 18%);
+  /* Tangerine. White text on it is too faint, so buttons use dark text. */
+  --sw-brand: #ff6a2b;
+  --sw-brand-2: #ffb48f;
+  --sw-accent: #ff6a2b;
+  --sw-accent-hover: #ff7e45;
+  --sw-accent-soft: #fff1e9;
+  --sw-accent-text: #111113;
+  /* Tangerine for text on white: darker, so it is easy to read. */
+  --sw-accent-ink: #c2410c;
+  --sw-focus: 0 0 0 3px rgb(255 106 43 / 30%);
 
   --sw-green: #1a7f4b;   --sw-green-soft: #e7f6ee;
   --sw-amber: #a35a00;   --sw-amber-soft: #fff3e0;
@@ -46,7 +52,7 @@
     color-scheme: dark;
     --sw-bg: #0f0f10; --sw-surface: #151516; --sw-surface-2: #1c1c1e; --sw-canvas: #0a0a0b; --sw-canvas-dot: #232325;
     --sw-border: #262628; --sw-border-strong: #36363a; --sw-text: #ededef; --sw-text-2: #a1a1a8; --sw-text-3: #6e6e76;
-    --sw-accent: #f4f4f5; --sw-accent-hover: #ffffff; --sw-accent-soft: #242427; --sw-accent-text: #111113; --sw-focus: 0 0 0 3px rgb(255 255 255 / 20%);
+    --sw-brand: #ff8a4f; --sw-brand-2: #6e6e76; --sw-accent: #ff7a3d; --sw-accent-hover: #ff8f5a; --sw-accent-soft: #2e1a10; --sw-accent-text: #111113; --sw-accent-ink: #ff8a4f; --sw-focus: 0 0 0 3px rgb(255 122 61 / 35%);
     --sw-green: #4cc38a; --sw-green-soft: #12291e; --sw-amber: #f0a64a; --sw-amber-soft: #2e2212;
     --sw-red: #f2777a; --sw-red-soft: #331618; --sw-blue: #78a6f5; --sw-blue-soft: #15233d; --sw-grey: #a1a1a8; --sw-grey-soft: #222224;
     --sw-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%); --sw-shadow: 0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 30%);
@@ -57,7 +63,7 @@
   color-scheme: dark;
   --sw-bg: #0f0f10; --sw-surface: #151516; --sw-surface-2: #1c1c1e; --sw-canvas: #0a0a0b; --sw-canvas-dot: #232325;
   --sw-border: #262628; --sw-border-strong: #36363a; --sw-text: #ededef; --sw-text-2: #a1a1a8; --sw-text-3: #6e6e76;
-  --sw-accent: #f4f4f5; --sw-accent-hover: #ffffff; --sw-accent-soft: #242427; --sw-accent-text: #111113; --sw-focus: 0 0 0 3px rgb(255 255 255 / 20%);
+  --sw-brand: #ff8a4f; --sw-brand-2: #6e6e76; --sw-accent: #ff7a3d; --sw-accent-hover: #ff8f5a; --sw-accent-soft: #2e1a10; --sw-accent-text: #111113; --sw-accent-ink: #ff8a4f; --sw-focus: 0 0 0 3px rgb(255 122 61 / 35%);
   --sw-green: #4cc38a; --sw-green-soft: #12291e; --sw-amber: #f0a64a; --sw-amber-soft: #2e2212;
   --sw-red: #f2777a; --sw-red-soft: #331618; --sw-blue: #78a6f5; --sw-blue-soft: #15233d; --sw-grey: #a1a1a8; --sw-grey-soft: #222224;
   --sw-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%); --sw-shadow: 0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 30%);

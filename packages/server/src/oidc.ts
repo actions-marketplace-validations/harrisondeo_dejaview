@@ -4,7 +4,7 @@ import { HttpError } from './errors.ts';
 /** GitHub Actions' OpenID Connect issuer. */
 export const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
 
-/** The claims Snapwise reads from a GitHub Actions ID token. */
+/** The claims Dejaview reads from a GitHub Actions ID token. */
 export interface GitHubClaims {
   iss: string;
   aud: string | string[];
@@ -20,7 +20,7 @@ export interface GitHubClaims {
 }
 
 export interface OidcVerifierOptions {
-  /** Accepted audience: Snapwise's public address. */
+  /** Accepted audience: Dejaview's public address. */
   audience: string;
   issuer?: string;
   fetchFn?: typeof fetch;
@@ -111,6 +111,7 @@ export interface CiTokenPayload {
   sub: string;
 }
 
+// "snapwise" is the old name. Keep it: changing it would break links and sign-ins already handed out.
 const sign = (secret: string, data: string) => createHmac('sha256', `snapwise-ci:${secret}`).update(data).digest();
 
 /** A short-lived token for one project's CI routes, signed by the server. Nothing is stored. */

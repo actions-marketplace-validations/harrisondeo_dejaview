@@ -1,41 +1,41 @@
-# The Snapwise GitHub Action
+# The Dejaview GitHub Action
 
 The action takes screenshots of your built Storybook and sends them to your
-Snapwise server. On a pull request, the step fails while visual changes wait
-for review, like Chromatic. Approve the changes in Snapwise, click
+Dejaview server. On a pull request, the step fails while visual changes wait
+for review, like Chromatic. Approve the changes in Dejaview, click
 **Re-run jobs**, and the step passes.
 
 Back to the [README](../README.md).
 
 ## Before you start
 
-1. A running Snapwise server that GitHub Actions can reach. See
-   [Deploy Snapwise](self-hosting.md).
-2. A project for the repository: in Snapwise, click **Add a project**.
+1. A running Dejaview server that GitHub Actions can reach. See
+   [Deploy Dejaview](self-hosting.md).
+2. A project for the repository: in Dejaview, click **Add a project**.
 3. In the repository, under **Settings → Secrets and variables → Actions → Variables**,
-   the variable `SNAPWISE_API_URL`: the server's address, the same as its
-   `PUBLIC_URL`, for example `https://snapwise.example.com`.
+   the variable `DEJAVIEW_API_URL`: the server's address, the same as its
+   `PUBLIC_URL`, for example `https://dejaview.example.com`.
 
    No secret is needed. The workflow's `id-token: write` permission lets
-   GitHub prove to Snapwise which repository the job runs in. Snapwise then
+   GitHub prove to Dejaview which repository the job runs in. Dejaview then
    gives the job an upload token for that repository's project, valid for 2 hours.
-4. Access to the private parts. While the Snapwise repository and images are
+4. Access to the private parts. While the Dejaview repository and images are
    private:
-   - **The action:** in the Snapwise repository, open
+   - **The action:** in the Dejaview repository, open
      **Settings → Actions → General → Access** and choose
      **Accessible from repositories owned by the user** (or by the
      organization).
-   - **The CLI image:** open the `snapwise-cli` package on GitHub, then
+   - **The CLI image:** open the `dejaview-cli` package on GitHub, then
      **Package settings → Manage Actions access**, and add the repository
      with the **Read** role.
 
 ## Workflow
 
-Save this as `.github/workflows/snapwise.yml`. Change the Node.js and build
+Save this as `.github/workflows/dejaview.yml`. Change the Node.js and build
 steps to match your project.
 
 ```yaml
-name: Snapwise
+name: Dejaview
 
 on:
   pull_request:
@@ -46,10 +46,10 @@ on:
 permissions:
   contents: read
   packages: read         # to pull the CLI image from ghcr.io
-  id-token: write        # to sign in to Snapwise without a stored token
+  id-token: write        # to sign in to Dejaview without a stored token
 
 concurrency:
-  group: snapwise-${{ github.ref }}
+  group: dejaview-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -59,16 +59,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # Snapwise reads the history to find the baseline
+          fetch-depth: 0   # Dejaview reads the history to find the baseline
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build-storybook
-      - uses: harrisondeo/snapwise@main
+      - uses: harrisondeo/dejaview@main
         with:
-          api-url: ${{ vars.SNAPWISE_API_URL }}
+          api-url: ${{ vars.DEJAVIEW_API_URL }}
           viewports: 375x667,1280x800
 ```
 
@@ -96,16 +96,16 @@ up on the server, the pull request also gets a
 
 | Input | Default | What it does |
 | --- | --- | --- |
-| `api-url` | — (required) | Address of your Snapwise server |
-| `token` | empty | Leave it empty to sign in with GitHub's ID token (needs `id-token: write`). Or a project token from `snapwise-server create-project`, kept in a secret |
+| `api-url` | — (required) | Address of your Dejaview server |
+| `token` | empty | Leave it empty to sign in with GitHub's ID token (needs `id-token: write`). Or a project token from `dejaview-server create-project`, kept in a secret |
 | `storybook-dir` | `storybook-static` | Folder with the built Storybook, relative to `working-directory` |
 | `working-directory` | `.` | Folder to run in. For a Storybook in a subfolder of a monorepo |
 | `viewports` | `1280x800` | Screen sizes, comma-separated `WIDTHxHEIGHT` |
 | `fail-on-changes` | `true` | On pull requests, fail while changes wait for review. `false` only reports them |
 | `shard` | empty | This job's part of a big Storybook, for example `1/4`. See [Split a big Storybook](#split-a-big-storybook) |
-| `capture-args` | empty | More options for `snapwise capture`, separated by spaces, without quotes. For example `--exclude *--loading --timeout 60000`. Add `--no-a11y` to skip the accessibility check, or `--no-errors` to skip the story error check |
+| `capture-args` | empty | More options for `dejaview capture`, separated by spaces, without quotes. For example `--exclude *--loading --timeout 60000`. Add `--no-a11y` to skip the accessibility check, or `--no-errors` to skip the story error check |
 | `base-branch` | the repository's default branch | The branch that holds the baseline |
-| `cli-image` | `ghcr.io/harrisondeo/snapwise-cli:latest` | The CLI image. Pin a version with a `sha-…` tag |
+| `cli-image` | `ghcr.io/harrisondeo/dejaview-cli:latest` | The CLI image. Pin a version with a `sha-…` tag |
 | `registry-token` | `github.token` | Token to pull the CLI image from ghcr.io |
 
 ## Outputs
@@ -116,7 +116,7 @@ up on the server, the pull request also gets a
 | `status` | The build's status: `passed`, `changes`, `approved`, `rejected` or `failed` |
 
 Give the step an `id` to use them, for example
-`${{ steps.snapwise.outputs.review-url }}`.
+`${{ steps.dejaview.outputs.review-url }}`.
 
 ## Split a big Storybook
 
@@ -132,9 +132,9 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       # ... checkout, install and build Storybook as above ...
-      - uses: harrisondeo/snapwise@main
+      - uses: harrisondeo/dejaview@main
         with:
-          api-url: ${{ vars.SNAPWISE_API_URL }}
+          api-url: ${{ vars.DEJAVIEW_API_URL }}
           shard: ${{ matrix.shard }}/4
 ```
 
@@ -143,11 +143,11 @@ jobs:
 | Problem | What to do |
 | --- | --- |
 | `Add 'id-token: write' to the workflow's permissions` | Add `id-token: write` under `permissions`. Pull requests from forks get no ID token: use a project token there, or skip them |
-| `No Snapwise project is linked to owner/name` | Add the repository in Snapwise: **Add a project** |
+| `No Dejaview project is linked to owner/name` | Add the repository in Dejaview: **Add a project** |
 | `The ID token is for "…", but this server is …` | Set `api-url` to the server's `PUBLIC_URL`, exactly |
 | `… is not the repository this project was made for` | The repository was deleted and made again with the same name. Remove the project and add it again |
 | `No built Storybook in …` | Build Storybook in an earlier step, or set `storybook-dir` and `working-directory` |
-| `Could not sign in to ghcr.io` or `denied` when pulling the image | Add `packages: read` to the workflow's `permissions`, and give the repository access to the `snapwise-cli` package (see [Before you start](#before-you-start)) |
-| `Unable to resolve action harrisondeo/snapwise` | The Snapwise repository is private. Allow access in its **Settings → Actions → General → Access** |
-| Every story is "new" on a pull request | There is no accepted build on the main branch yet. Run the workflow on `main` first (**Actions → Snapwise → Run workflow**) |
+| `Could not sign in to ghcr.io` or `denied` when pulling the image | Add `packages: read` to the workflow's `permissions`, and give the repository access to the `dejaview-cli` package (see [Before you start](#before-you-start)) |
+| `Unable to resolve action harrisondeo/dejaview` | The Dejaview repository is private. Allow access in its **Settings → Actions → General → Access** |
+| Every story is "new" on a pull request | There is no accepted build on the main branch yet. Run the workflow on `main` first (**Actions → Dejaview → Run workflow**) |
 | `Could not reach …` | GitHub Actions cannot reach your server. See [Troubleshooting](../README.md#troubleshooting) |

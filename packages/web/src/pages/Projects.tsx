@@ -11,8 +11,8 @@ export function ProjectsPage() {
   const hiddenNote = hidden > 0 && (
     <div className="sw-note" role="status">
       <strong>{hidden === 1 ? '1 project is hidden.' : `${hidden} projects are hidden.`}</strong>{' '}
-      Snapwise shows a project only when GitHub says you can read its repository.
-      If you expect to see it, check that the Snapwise GitHub App is installed on that repository.
+      Dejaview shows a project only when GitHub says you can read its repository.
+      If you expect to see it, check that the Dejaview GitHub App is installed on that repository.
     </div>
   );
   return (
