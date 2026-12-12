@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { PNG } from 'pngjs';
 import {
-  fetchStoryIndex, filterStories, shardStories, sha256,
+  compareImages, fetchStoryIndex, filterStories, shardStories, sha256,
   type CaptureManifest, type SnapshotRecord, type StoryEntry, type Viewport,
 } from '@snapwise/core';
 import { serveStatic } from './serve.ts';
@@ -48,6 +48,20 @@ const STABILISE_CSS = `
   caret-color: transparent !important;
   scroll-behavior: auto !important;
 }`;
+
+/** Colour threshold for --verify. Matches the server's default. */
+const VERIFY_THRESHOLD = 0.1;
+
+/**
+ * Re-encode a screenshot from its pixels. The browser does not always write
+ * the same PNG bytes for the same pixels; this way, identical pixels always
+ * give the same file and hash, so unchanged stories are never uploaded again.
+ */
+export function normalisePng(input: Buffer): { png: Buffer; hash: string; width: number; height: number } {
+  const decoded = PNG.sync.read(input);
+  const png = PNG.sync.write(decoded, { colorType: 6, inputColorType: 6, deflateLevel: 6 });
+  return { png, hash: sha256(png), width: decoded.width, height: decoded.height };
+}
 
 export function parseViewports(value: string): Viewport[] {
   return value.split(',').map((part) => {
@@ -183,20 +197,20 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
         const page = await context.newPage();
         for (let story = queue.shift(); story; story = queue.shift()) {
           try {
-            let png = await captureStory(page, baseUrl, story, timeoutMs, padding);
-            let hash = sha256(png);
+            const shoot = async () => normalisePng(await captureStory(page, baseUrl, story, timeoutMs, padding));
+            let shot = await shoot();
             let flaky = false;
             if (options.verify) {
-              const again = await captureStory(page, baseUrl, story, timeoutMs, padding);
-              if (sha256(again) !== hash) {
+              const again = await shoot();
+              // Flaky only if a person could see the difference: the same test the server uses.
+              if (again.hash !== shot.hash && compareImages(shot.png, again.png, { threshold: VERIFY_THRESHOLD }).changedPixels > 0) {
                 flaky = true;
-                png = await captureStory(page, baseUrl, story, timeoutMs, padding);
-                hash = sha256(png);
+                shot = await shoot();
               }
             }
+            const { png, hash, width, height } = shot;
             const file = `images/${snapshotKey(story.id, viewport.name)}.png`;
             await writeFile(join(options.outDir, file), png);
-            const { width, height } = PNG.sync.read(png);
             snapshots.push({ storyId: story.id, title: story.title, name: story.name, viewport: viewport.name, hash, file, width, height, flaky });
           } catch (err) {
             const error = err instanceof Error ? err.message.split('\n')[0] : String(err);

@@ -141,3 +141,17 @@ describe('capture and compare-local (real Chromium)', () => {
     expect(existsSync(join(work, 'report', 'index.html'))).toBe(true);
   }, 60_000);
 });
+
+describe('normalisePng', () => {
+  it('gives the same hash for the same pixels, whatever the PNG encoding', async () => {
+    const { PNG } = await import('pngjs');
+    const { normalisePng } = await import('../src/capture.ts');
+    const img = new PNG({ width: 4, height: 4 });
+    img.data.fill(200);
+    const fast = PNG.sync.write(img, { deflateLevel: 1 });
+    const small = PNG.sync.write(img, { deflateLevel: 9, filterType: 4 });
+    expect(fast.equals(small)).toBe(false);
+    expect(normalisePng(fast).hash).toBe(normalisePng(small).hash);
+    expect(normalisePng(fast)).toMatchObject({ width: 4, height: 4 });
+  });
+});
