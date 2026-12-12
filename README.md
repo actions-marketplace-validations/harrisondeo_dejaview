@@ -26,7 +26,7 @@ This is a proof of concept.
 | Server: stores builds, screenshots and approvals | Works |
 | Review app: sign in, review and approve | Works |
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
-| Pass or fail check on GitHub pull requests | Not built yet (next step) |
+| Pass or fail check on GitHub pull requests | Works. Needs the GitHub App's App ID and private key |
 | GitHub Action for CI | Not built yet (next step) |
 | Docker images and Compose files (works with Portainer) | Works. See [Build and publish the images](docs/publishing-images.md) and [Deploy Snapwise](docs/self-hosting.md) |
 | Your own S3 store (SeaweedFS) instead of AWS | Works, in the Docker Compose setup |
@@ -148,14 +148,43 @@ already have. Follow the steps below.
 Create a PostgreSQL 16 database and a user that owns it. Snapwise creates its
 own tables, and a schema called `pgboss` for its job queue.
 
-### 3. Create a GitHub App for sign-in
+### 3. Create a GitHub App for sign-in and checks
 
 1. In GitHub, go to your organisation's **Settings → Developer settings → GitHub Apps → New GitHub App**.
 2. Set **Callback URL** to `https://<your Snapwise address>/auth/callback`.
-3. Under **Repository permissions**, set **Metadata** to **Read-only**. No other permissions are needed for sign-in.
-4. Create the app. Then create a **client secret**.
+3. Under **Repository permissions**, set:
+   - **Metadata: Read-only** (for sign-in),
+   - **Checks: Read and write** (for the "Snapwise" check on pull requests).
+4. Create the app. Then:
+   - create a **client secret**,
+   - under **Private keys**, click **Generate a private key**. GitHub downloads a `.pem` file.
 5. Install the app on the repositories that have Storybooks.
-6. Keep the **Client ID** and the **client secret** for step 4.
+6. Keep these for step 4: the **Client ID**, the **client secret**, the **App ID**
+   (at the top of the app's page) and the `.pem` file.
+
+If you add the Checks permission to an app you already installed, GitHub asks
+the installation's owner to accept it: open **Settings → GitHub Apps** (or
+**Applications**), select the app, and click **Review request**.
+
+### Make the check block merging
+
+When the check works, make it required:
+
+1. In the repository, open **Settings → Rules → Rulesets → New ruleset → New branch ruleset**.
+2. **Target branches:** add `main` (or "Include default branch").
+3. Turn on **Require status checks to pass**, click **Add checks**, and choose **Snapwise**.
+4. Click **Create**.
+
+Pull requests with unreviewed visual changes then cannot be merged. The check
+turns green when every change is approved in Snapwise.
+
+| Snapwise build | Check on the pull request |
+| --- | --- |
+| Uploading or comparing | In progress |
+| No changes | Success |
+| Changes waiting for review | Action required (blocks merging) |
+| All changes approved | Success |
+| A change rejected, or the build failed | Failure |
 
 ### 4. Run the server
 
@@ -249,6 +278,8 @@ repository root. `.env.example` has working values for your own computer.
 | `AUTH` | No | `github` | `github` (default) or `dev`. `dev` signs you in without GitHub. Use `dev` only on your own computer |
 | `GITHUB_CLIENT_ID` | With `AUTH=github` | `Iv1.abc123` | From the GitHub App |
 | `GITHUB_CLIENT_SECRET` | With `AUTH=github` | — | From the GitHub App |
+| `GITHUB_APP_ID` | No | `123456` | From the GitHub App. With the key below, Snapwise shows a check on pull requests |
+| `GITHUB_APP_PRIVATE_KEY` | No | — | The GitHub App's private key: the `.pem` file as text, or encoded as base64 (`base64 < key.pem \| tr -d '\n'`) |
 | `STORAGE` | No | `s3` | `s3` (default) or `fs` (a local folder) |
 | `S3_BUCKET` | With `STORAGE=s3` | `snapwise-screenshots` | The bucket |
 | `AWS_REGION` | With `STORAGE=s3` | `eu-west-2` | The bucket's region. AWS credentials come from the normal AWS sources, for example an IAM role |

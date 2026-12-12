@@ -51,6 +51,8 @@ The images are private, so Portainer must sign in to pull them.
 | `SESSION_SECRET` | Required | Required | Long random string |
 | `GITHUB_CLIENT_ID` | Required | Required | From your GitHub App |
 | `GITHUB_CLIENT_SECRET` | Required | Required | From your GitHub App |
+| `GITHUB_APP_ID` | Optional | Optional | From your GitHub App. Turns on the pull request check (see [step 6](#6-turn-on-the-pull-request-check)) |
+| `GITHUB_APP_PRIVATE_KEY` | Optional | Optional | The GitHub App's private key, as base64 (see [step 6](#6-turn-on-the-pull-request-check)) |
 | `S3_ACCESS_KEY` | Required | — | Key for the S3 store. You choose it. Long random string |
 | `S3_SECRET_KEY` | Required | — | Secret for the S3 store. You choose it. Long random string |
 | `S3_BUCKET` | — | Required | Your bucket name |
@@ -97,6 +99,32 @@ Allow uploads of at least 25 MB in the proxy. In Nginx Proxy Manager, add
 `client_max_body_size 25m;` under **Advanced**.
 
 When `PUBLIC_URL` starts with `https://`, Snapwise marks its sign-in cookies as secure.
+
+### 6. Turn on the pull request check
+
+Snapwise can show a **Snapwise** check on each pull request. It turns green
+when every change is approved, so it can block merging until visual changes
+are reviewed.
+
+1. Your GitHub App needs the permission **Checks: Read and write**, and a
+   private key. See [Create a GitHub App](../README.md#3-create-a-github-app-for-sign-in-and-checks).
+2. Encode the private key as one line of base64, so it fits in a Portainer variable:
+
+   ```bash
+   base64 < your-app.private-key.pem | tr -d '\n'
+   ```
+
+3. In Portainer, add two variables to the stack: `GITHUB_APP_ID` (the App ID
+   from the app's page) and `GITHUB_APP_PRIVATE_KEY` (the base64 text). Click
+   **Update the stack**.
+4. Open a pull request. The **Snapwise** check appears while CI uploads, and
+   shows the result when the comparison is done.
+5. To make it block merging, add it as a required check. See
+   [Make the check block merging](../README.md#make-the-check-block-merging).
+
+If the check does not appear, the `api` and `worker` logs say why, for
+example when the app is not installed on the repository or lacks the Checks
+permission.
 
 ## Deploy without Portainer
 
@@ -236,7 +264,6 @@ docker start snapwise-api-1 snapwise-worker-1
 
 - Old screenshots are not deleted yet. Watch the disk space.
 - The self-hosted S3 store is one SeaweedFS server, with no copy on another machine. Back it up.
-- The pass or fail check on pull requests is not built yet. Reviewers open the build in Snapwise.
 
 ## Troubleshooting
 
@@ -250,4 +277,5 @@ docker start snapwise-api-1 snapwise-worker-1
 | `Could not reach …` during upload | CI cannot reach that address. With the self-hosted S3 file it must be your `PUBLIC_URL`. Check that it works from outside your network |
 | `413` errors during upload | Your reverse proxy refuses large uploads. Allow at least 25 MB (see [step 5](#5-put-https-in-front)) |
 | Sign-in fails | The GitHub App's callback URL must be `<PUBLIC_URL>/auth/callback` |
+| No **Snapwise** check on pull requests | Check that `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` are set, that the GitHub App has **Checks: Read and write**, and that the installation accepted it. The `api` log says what GitHub answered |
 | Every screenshot shows as changed | The screenshots came from a different browser or machine. Always use the `snapwise-cli` image. Then approve the changes one time on `main` |

@@ -18,6 +18,8 @@
 #   GITHUB_CLIENT_ID      From your GitHub App (not needed with AUTH=dev)
 #   GITHUB_CLIENT_SECRET  From your GitHub App (not needed with AUTH=dev)
 # Optional:
+#   GITHUB_APP_ID         From your GitHub App. With the key below: shows a "Snapwise" check on pull requests
+#   GITHUB_APP_PRIVATE_KEY  The GitHub App's private key (.pem file) encoded as base64
 #   AUTH                  github (default), or dev to sign in without GitHub (testing only)
 #   SNAPWISE_IMAGE        Default ghcr.io/harrisondeo/snapwise:latest
 #   SNAPWISE_PORT         Port for Snapwise on this machine. Default 3000
@@ -70,6 +72,8 @@ services:
       AUTH: ${AUTH:-github}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
       STORAGE: s3
       S3_BUCKET: snapwise
       AWS_REGION: us-east-1

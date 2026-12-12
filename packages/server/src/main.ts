@@ -3,7 +3,8 @@ import { createApp } from './app.ts';
 import { createProject } from './auth.ts';
 import { processBuildDiffs, type Services } from './builds.ts';
 import { loadConfig, type Config } from './config.ts';
-import { connect, runMigrations } from './db/client.ts';
+import { connect, runMigrations, type Db } from './db/client.ts';
+import { GitHubChecks } from './github-checks.ts';
 import { project } from './db/schema.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 import { S3Storage } from './storage.ts';
@@ -15,6 +16,16 @@ const usage = `Usage: snapwise-server <command>   (from the repository: npm run 
   api                                       run the HTTP API
   worker                                    run the diff worker
   dev                                       API and diff worker in one process (development)`;
+
+/** Post "Snapwise" checks on pull requests when the GitHub App is configured. */
+function statusListener(db: Db, config: Config): Services['onStatus'] {
+  if (!config.githubApp) {
+    console.log('Pull request checks are off: set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to turn them on.');
+    return undefined;
+  }
+  const checks = new GitHubChecks(db, { ...config.githubApp, publicUrl: config.publicUrl });
+  return (b, counts) => checks.sync(b, counts);
+}
 
 const appOptions = (config: Config) => ({
   review: { auth: config.auth, cipher: config.cipher, publicUrl: config.publicUrl },
@@ -64,7 +75,7 @@ async function main(): Promise<void> {
   if (command === 'api' || command === 'worker') {
     const queue = new PgBossQueue(config.databaseUrl);
     await queue.start();
-    const svc: Services = { db, storage: config.storage, queue };
+    const svc: Services = { db, storage: config.storage, queue, onStatus: statusListener(db, config) };
     if (command === 'worker') {
       await queue.work((buildId) => processBuildDiffs(svc, buildId));
       console.log('Diff worker running');
@@ -80,7 +91,7 @@ async function main(): Promise<void> {
 
   if (command === 'dev') {
     await runMigrations(config.databaseUrl);
-    const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined } };
+    const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined }, onStatus: statusListener(db, config) };
     const queue = new InlineQueue((buildId) => processBuildDiffs(svc, buildId));
     svc.queue = queue;
     serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });

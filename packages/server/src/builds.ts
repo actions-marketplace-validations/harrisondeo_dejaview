@@ -75,8 +75,11 @@ export async function getBuild(db: Db, projectId: string, buildId: string): Prom
 }
 
 /** Create a build, or return the existing one with the same build key (other shards of the same CI run). */
+const NO_COUNTS: BuildCounts = { snapshots: 0, changed: 0, new: 0, removed: 0, pending: 0, approved: 0, rejected: 0 };
+
 export async function createBuild(svc: Services, proj: Project, input: CreateBuildInput): Promise<Build> {
-  return svc.db.transaction(async (tx) => {
+  let isNew = false;
+  const result = await svc.db.transaction(async (tx) => {
     await tx.select({ id: project.id }).from(project).where(eq(project.id, proj.id)).for('update');
     const [existing] = await tx.select().from(build)
       .where(and(eq(build.projectId, proj.id), eq(build.buildKey, input.buildKey)));
@@ -99,8 +102,12 @@ export async function createBuild(svc: Services, proj: Project, input: CreateBui
       shardTotal: input.shardTotal,
       storybookUrl: input.storybookUrl ?? null,
     }).returning();
+    isNew = true;
     return created;
   });
+  // The pull request shows the check as soon as CI starts uploading.
+  if (isNew) await svc.onStatus?.(result, NO_COUNTS);
+  return result;
 }
 
 /** Hashes the server has never stored, each with a URL to upload it to. */
@@ -159,6 +166,7 @@ export async function completeShard(svc: Services, proj: Project, buildId: strin
   if (ready) {
     try {
       await planDiffs(svc, proj, ready);
+      await svc.onStatus?.(ready, await buildCounts(svc.db, ready));
       await svc.queue.enqueueDiff(ready.id);
     } catch (err) {
       await failBuild(svc, ready.id, err);

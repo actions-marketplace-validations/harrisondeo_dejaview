@@ -15,6 +15,8 @@ export interface Config {
   auth: AuthProvider;
   cipher: TokenCipher;
   webDir: string;
+  /** Set when the GitHub App can post checks. */
+  githubApp: { appId: string; privateKey: string } | null;
 }
 
 
@@ -34,6 +36,8 @@ export interface Config {
  *   SESSION_SECRET     encrypts stored GitHub tokens (any long random string)
  *   AUTH               "github" (default) or "dev" (no sign-in check; local only)
  *   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET        for AUTH=github (the GitHub App's OAuth credentials)
+ *   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY         optional: show a "Snapwise" check on pull requests.
+ *                      The key is the GitHub App's .pem file, as text or base64.
  *   WEB_DIR            built review app, default packages/web/dist
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -71,5 +75,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const webDir = env.WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
   const createBucket = env.S3_CREATE_BUCKET === 'true';
   const s3Inner = storage instanceof ProxyStorage ? storage.inner : storage;
-  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir };
+  if (!!env.GITHUB_APP_ID !== !!env.GITHUB_APP_PRIVATE_KEY) {
+    throw new Error('Set both GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to show checks on pull requests, or neither');
+  }
+  const githubApp = env.GITHUB_APP_ID ? { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY! } : null;
+  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp };
 }
