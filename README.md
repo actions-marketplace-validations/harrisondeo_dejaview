@@ -225,7 +225,7 @@ On GitHub, use the Snapwise GitHub Action after the step that builds
 Storybook:
 
 ```yaml
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # ... install and build Storybook ...
