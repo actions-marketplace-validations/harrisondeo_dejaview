@@ -1,0 +1,26 @@
+# Settings that are not secret. All settings: README.md#settings
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: snapwise
+data:
+  # The address people and CI use. Must match the ingress host.
+  PUBLIC_URL: https://snapwise.example.com
+  AUTH: github
+  # From your GitHub App. Not secret.
+  GITHUB_CLIENT_ID: Iv1.replace-me
+  # From your GitHub App. With GITHUB_APP_PRIVATE_KEY in the secret, pull requests get a check.
+  GITHUB_APP_ID: "123456"
+  PR_COMMENTS: "true"
+  # Screenshots in S3.
+  STORAGE: s3
+  S3_BUCKET: snapwise-screenshots
+  AWS_REGION: eu-west-2
+  # direct: browsers and CI use signed S3 links, so they must reach S3.
+  # proxy: they go through Snapwise, so S3 can stay private to the cluster.
+  STORAGE_LINKS: direct
+  # Only for an S3-compatible store that is not AWS, such as MinIO:
+  # S3_ENDPOINT: http://minio.storage.svc:9000
+  RETENTION_DAYS: "30"
+  # Who can change project settings: read, write or admin.
+  SETTINGS_ACCESS: write

@@ -1,0 +1,25 @@
+# Example for ingress-nginx. With another controller, keep the same host and
+# allow uploads of at least 25 MB.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: snapwise
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+    # cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [snapwise.example.com]
+      secretName: snapwise-tls
+  rules:
+    - host: snapwise.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: snapwise
+                port:
+                  name: http

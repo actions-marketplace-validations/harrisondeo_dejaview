@@ -1,0 +1,29 @@
+# Snapwise on Kubernetes: one pod with the API and the worker.
+# Guide: docs/kubernetes.md
+#
+#   kubectl apply -k deploy/kubernetes
+#
+# Before that, create the secret (see secret.example.yaml) and change
+# configmap.yaml and ingress.yaml for your setup.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: snapwise
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# Pin the version you tested. Change newTag to update Snapwise.
+images:
+  - name: ghcr.io/harrisondeo/snapwise
+    newTag: latest
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: snapwise
+    includeSelectors: true

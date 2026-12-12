@@ -139,6 +139,9 @@ lets you sign in without GitHub.
    Portainer stack. Store screenshots in AWS S3, or in your own S3 store in the
    same stack.
 
+**On Kubernetes:** run Snapwise as one pod, with manifests for your
+infrastructure repository. See [Deploy Snapwise on Kubernetes](docs/kubernetes.md).
+
 **Without Docker:** run the server with Node.js, with S3 and a database you
 already have. Follow the steps below.
 

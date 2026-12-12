@@ -1,0 +1,127 @@
+# One pod: it updates the database first, then runs the API (with the review
+# app) and the worker that compares screenshots, side by side.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: snapwise
+spec:
+  replicas: 1
+  # Stop the old pod before the new one updates the database.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: server
+    spec:
+      serviceAccountName: snapwise
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the image's "node" user
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # The worker finishes the comparison it is doing before it stops.
+      terminationGracePeriodSeconds: 60
+
+      initContainers:
+        # Creates or updates the database tables, then stops.
+        - name: migrate
+          image: ghcr.io/harrisondeo/snapwise:latest
+          args: [migrate]
+          envFrom:
+            - configMapRef:
+                name: snapwise
+            - secretRef:
+                name: snapwise
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: db-ca
+              mountPath: /etc/snapwise
+              readOnly: true
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+
+      containers:
+        # The API and the review app, on port 3000.
+        - name: api
+          image: ghcr.io/harrisondeo/snapwise:latest
+          args: [api]
+          envFrom:
+            - configMapRef:
+                name: snapwise
+            - secretRef:
+                name: snapwise
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: db-ca
+              mountPath: /etc/snapwise
+              readOnly: true
+          ports:
+            - name: http
+              containerPort: 3000
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 1Gi }
+
+        # Compares screenshots in the background, and removes old builds once a day.
+        - name: worker
+          image: ghcr.io/harrisondeo/snapwise:latest
+          args: [worker]
+          envFrom:
+            - configMapRef:
+                name: snapwise
+            - secretRef:
+                name: snapwise
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: db-ca
+              mountPath: /etc/snapwise
+              readOnly: true
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 2Gi }
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        # Your database's CA certificate, for sslrootcert in DATABASE_URL.
+        # Optional: the pod starts without it.
+        - name: db-ca
+          configMap:
+            name: snapwise-db-ca
+            optional: true

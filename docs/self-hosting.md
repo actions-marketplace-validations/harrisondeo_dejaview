@@ -3,7 +3,7 @@
 Run Snapwise on your own server with Docker, for example as a Portainer stack.
 The server pulls the pre-built images from ghcr.io.
 
-[Back to the README](../README.md) · Before this: [Build and publish the images](publishing-images.md)
+[Back to the README](../README.md) · Before this: [Build and publish the images](publishing-images.md) · On Kubernetes: [Deploy Snapwise on Kubernetes](kubernetes.md)
 
 ## Choose a Compose file
 
