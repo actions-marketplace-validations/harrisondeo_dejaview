@@ -28,7 +28,7 @@ This is a proof of concept.
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
 | Pass or fail check on GitHub pull requests | Not built yet (next step) |
 | GitHub Action for CI | Not built yet (next step) |
-| Docker images and Docker Compose setup | Works. See [Self-host with Docker](docs/self-hosting.md) |
+| Docker images and Compose files (works with Portainer) | Works. See [Build and publish the images](docs/publishing-images.md) and [Deploy Snapwise](docs/self-hosting.md) |
 | Your own S3 store (SeaweedFS) instead of AWS | Works, in the Docker Compose setup |
 
 ## How it works
@@ -126,14 +126,16 @@ lets you sign in without GitHub.
 
 ## Set up Snapwise for your team
 
-There are two ways:
+**The easy way, with Docker (recommended):**
 
-- **With Docker (recommended).** Pre-built images and one Docker Compose
-  file. Use AWS S3, or run your own S3 store in the same setup. Follow
-  [Self-host Snapwise with Docker](docs/self-hosting.md). You still need the
-  GitHub App from step 3 below for sign-in.
-- **Without Docker.** Run the server with Node.js, with S3 and a database you
-  already have. Follow the steps below.
+1. [Build and publish the images](docs/publishing-images.md) to ghcr.io, from your laptop.
+2. Create a GitHub App for sign-in (step 3 below).
+3. [Deploy Snapwise](docs/self-hosting.md) on your server, for example as a
+   Portainer stack. Store screenshots in AWS S3, or in your own S3 store in the
+   same stack.
+
+**Without Docker:** run the server with Node.js, with S3 and a database you
+already have. Follow the steps below.
 
 ### 1. Create the S3 bucket
 
@@ -193,7 +195,7 @@ these steps:
 4. Run `snapwise upload` in the same image, with `SNAPWISE_API_URL` and `SNAPWISE_TOKEN` set.
 
 There is a complete GitHub Actions example in
-[Self-host Snapwise with Docker](docs/self-hosting.md#ci-example). A
+[Deploy Snapwise](docs/self-hosting.md#ci-example). A
 ready-made GitHub Action is planned.
 
 ## Permissions
@@ -374,9 +376,9 @@ first baseline. Removed stories need no review.
 | `scripts/demo.sh` | The demo script |
 | `Dockerfile` | The server image |
 | `cli.Dockerfile` | The `snapwise-cli` image, for CI |
-| `deploy/` | The Docker Compose setup |
+| `deploy/` | Compose files for your server (also for Portainer) |
 | `scripts/publish-images.sh` | Builds the images and publishes them to ghcr.io |
-| `docs/` | More guides, for example [self-hosting](docs/self-hosting.md) |
+| `docs/` | Guides: [publishing the images](docs/publishing-images.md) and [deploying](docs/self-hosting.md) |
 
 ## Development
 

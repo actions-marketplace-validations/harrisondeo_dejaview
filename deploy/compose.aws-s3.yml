@@ -1,0 +1,89 @@
+# Snapwise with screenshots in AWS S3: PostgreSQL, the Snapwise API and
+# review app, and the background worker.
+#
+# Use it as a Portainer stack, or with `docker compose up -d`.
+# Set the environment variables below in Portainer ("Environment variables"),
+# or in a .env file next to this file. Guide: docs/self-hosting.md
+#
+# Required:
+#   PUBLIC_URL             Address people use to open Snapwise, e.g. https://snapwise.example.com
+#   POSTGRES_PASSWORD      Long random string
+#   SESSION_SECRET         Long random string
+#   S3_BUCKET              Your bucket, e.g. my-snapwise-screenshots
+#   AWS_REGION             The bucket's region, e.g. eu-west-2
+#   AWS_ACCESS_KEY_ID      Access key with the permissions in the README
+#   AWS_SECRET_ACCESS_KEY  Secret for that key
+#   GITHUB_CLIENT_ID       From your GitHub App (not needed with AUTH=dev)
+#   GITHUB_CLIENT_SECRET   From your GitHub App (not needed with AUTH=dev)
+# Optional:
+#   AUTH                   github (default), or dev to sign in without GitHub (testing only)
+#   SNAPWISE_IMAGE         Default ghcr.io/harrisondeo/snapwise:latest
+#   SNAPWISE_PORT          Port for Snapwise on this machine. Default 3000
+
+name: snapwise
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: snapwise
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: snapwise
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U snapwise -d snapwise"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Creates or updates the database tables, then stops.
+  migrate:
+    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    command: migrate
+    environment: &snapwise-env
+      DATABASE_URL: postgres://snapwise:${POSTGRES_PASSWORD}@db:5432/snapwise
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      AUTH: ${AUTH:-github}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      STORAGE: s3
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      AWS_REGION: ${AWS_REGION:?Set AWS_REGION}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The API and the review app.
+  api:
+    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    restart: unless-stopped
+    command: api
+    environment: *snapwise-env
+    ports:
+      - "${SNAPWISE_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Compares screenshots in the background.
+  worker:
+    image: ${SNAPWISE_IMAGE:-ghcr.io/harrisondeo/snapwise:latest}
+    restart: unless-stopped
+    command: worker
+    environment: *snapwise-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  database:

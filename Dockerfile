@@ -1,6 +1,6 @@
 # Snapwise server image: the API, the background worker and the review app.
 # Build:  docker build -t snapwise .
-# Run:    see deploy/docker-compose.yml and docs/self-hosting.md
+# Run:    see deploy/compose.self-hosted-s3.yml and docs/self-hosting.md
 FROM node:22-bookworm-slim
 
 WORKDIR /app
@@ -23,6 +23,11 @@ COPY packages/theme packages/theme
 COPY packages/server packages/server
 COPY packages/web packages/web
 RUN npm run web:build
+
+# `snapwise-server <command>` in a container console, for example in Portainer:
+#   snapwise-server create-project web-app my-org/web-app main
+RUN printf '#!/bin/sh\nexec /app/node_modules/.bin/tsx /app/packages/server/src/main.ts "$@"\n' > /usr/local/bin/snapwise-server \
+    && chmod +x /usr/local/bin/snapwise-server
 
 # Screenshots are stored here when STORAGE=fs. Mount a volume on it.
 RUN mkdir -p /data && chown node:node /data

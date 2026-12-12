@@ -1,0 +1,78 @@
+# Build and publish the Docker images
+
+Do this on your laptop. It builds the Snapwise images and pushes them to
+GitHub Container Registry (ghcr.io). Your server then pulls them.
+
+[Back to the README](../README.md) · Next: [Deploy Snapwise](self-hosting.md)
+
+## The images
+
+| Image | What it is |
+| --- | --- |
+| `ghcr.io/harrisondeo/snapwise` | The server, worker and review app. Runs on your server |
+| `ghcr.io/harrisondeo/snapwise-cli` | The `snapwise` command with Chromium. Runs in CI |
+
+## What you need
+
+- Docker Desktop (or Docker Engine), running.
+- This repository on your laptop: `git clone https://github.com/harrisondeo/pixelproof.git`
+- A GitHub personal access token (classic) with the scopes `write:packages` and `read:packages`.
+  Create it at **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**.
+
+## Steps
+
+1. Sign in to ghcr.io. You do this one time:
+
+   ```bash
+   echo "<your token>" | docker login ghcr.io -u <your GitHub user> --password-stdin
+   ```
+
+2. In the repository folder, get the newest code and run the script:
+
+   ```bash
+   git pull
+   scripts/publish-images.sh
+   ```
+
+   The script builds both images for Intel/AMD and ARM servers, then pushes
+   them. The first run takes some minutes.
+
+3. Check the result on GitHub: **your profile → Packages**. You see
+   `snapwise` and `snapwise-cli`.
+
+Each image gets two tags:
+
+- `latest`: the newest build.
+- `sha-<commit>`, for example `sha-1a2b3c4`: a fixed version. Use it to pin a version.
+
+## The packages are private
+
+New packages on GitHub are private. Your server and your CI must sign in to
+ghcr.io before they can pull the images:
+
+- **Portainer:** add ghcr.io as a registry. See [Deploy Snapwise](self-hosting.md#1-add-ghcrio-to-portainer).
+- **A server without Portainer:** run the `docker login` command from step 1 on the server, with a token that has `read:packages`.
+- **GitHub Actions:** see the [CI example](self-hosting.md#ci-example).
+
+To skip this, you can make the packages public: **Package → Package settings → Change visibility**.
+
+## Publish a new version
+
+After you change the code, run step 2 again. Then update Snapwise on your
+server. See [Update Snapwise](self-hosting.md#update-snapwise).
+
+## Options
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `GHCR_OWNER` | `harrisondeo` | The GitHub user or organisation that owns the images |
+| `PLATFORMS` | `linux/amd64,linux/arm64` | The platforms to build |
+| `EXTRA_BUILD_ARGS` | — | Extra `docker build` options, for example `--build-arg HTTPS_PROXY=http://proxy:3128` |
+
+Example: `GHCR_OWNER=my-org scripts/publish-images.sh`
+
+To build the images on your laptop without pushing them:
+
+```bash
+scripts/publish-images.sh --no-push
+```

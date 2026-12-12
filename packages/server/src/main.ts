@@ -7,9 +7,9 @@ import { connect, runMigrations } from './db/client.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 import { S3Storage } from './storage.ts';
 
-const usage = `Usage: npm run server -- <command>
+const usage = `Usage: snapwise-server <command>   (from the repository: npm run server -- <command>)
   migrate                                   run database migrations
-  create-project <name> [repo] [branch]     create a project and print its CI token
+  create-project <name> [repo] [branch]     create a project and show its project token
   api                                       run the HTTP API
   worker                                    run the diff worker
   dev                                       API and diff worker in one process (development)`;
@@ -21,6 +21,12 @@ const appOptions = (config: Config) => ({
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  const commands = ['migrate', 'create-project', 'api', 'worker', 'dev'];
+  if (!command || !commands.includes(command)) {
+    console.log(usage);
+    process.exitCode = command && !['help', '--help', '-h'].includes(command) ? 1 : 0;
+    return;
+  }
   const config = loadConfig();
 
   if (command === 'migrate') {
@@ -70,8 +76,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.log(usage);
-  process.exitCode = command ? 1 : 0;
   await close();
 }
 
