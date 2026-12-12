@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { compareImages, type A11yResult } from '@snapwise/core';
+import { compareImages, type A11yResult, type StoryError } from '@snapwise/core';
 import type { Db } from './db/client.ts';
-import { a11yIssue, build, diff, image, project, review, snapshot, type A11yIssue, type Build, type Diff, type Project, type Snapshot } from './db/schema.ts';
+import { build, diff, image, issue, project, review, snapshot, type Build, type Diff, type Issue, type IssueKind, type Project, type Snapshot } from './db/schema.ts';
 import { ACCEPTED, selectBaseBuild, statusFromDecisions } from './baseline.ts';
 import { HttpError } from './errors.ts';
 import { keys, type Storage } from './storage.ts';
@@ -44,6 +44,7 @@ export interface SnapshotInput {
   height: number;
   flaky: boolean;
   a11y?: A11yResult | null;
+  errors?: StoryError[] | null;
 }
 
 export interface BuildCounts {
@@ -63,6 +64,12 @@ export interface BuildCounts {
   a11yRejected: number;
   /** New accessibility problems that are only warnings. */
   a11yWarnings: number;
+  /** The same for new story errors. */
+  errorsNew: number;
+  errorsPending: number;
+  errorsAccepted: number;
+  errorsRejected: number;
+  errorsWarnings: number;
 }
 
 const CHUNK = 1000;
@@ -88,6 +95,7 @@ export async function getBuild(db: Db, projectId: string, buildId: string): Prom
 export const NO_COUNTS: BuildCounts = {
   snapshots: 0, changed: 0, new: 0, removed: 0, pending: 0, approved: 0, rejected: 0,
   a11yNew: 0, a11yPending: 0, a11yAccepted: 0, a11yRejected: 0, a11yWarnings: 0,
+  errorsNew: 0, errorsPending: 0, errorsAccepted: 0, errorsRejected: 0, errorsWarnings: 0,
 };
 
 export async function createBuild(svc: Services, proj: Project, input: CreateBuildInput): Promise<Build> {
@@ -176,10 +184,10 @@ export async function addSnapshots(svc: Services, b: Build, shard: number, items
     for (const part of chunks(items)) {
       await tx.insert(snapshot).values(part.map((s) => ({
         buildId: b.id, storyId: s.storyId, title: s.title, name: s.name, viewport: s.viewport,
-        imageHash: s.hash, width: s.width, height: s.height, flaky: s.flaky, a11y: s.a11y ?? null,
+        imageHash: s.hash, width: s.width, height: s.height, flaky: s.flaky, a11y: s.a11y ?? null, errors: s.errors ?? null,
       }))).onConflictDoUpdate({
         target: [snapshot.buildId, snapshot.storyId, snapshot.viewport],
-        set: { imageHash: sql`excluded.image_hash`, width: sql`excluded.width`, height: sql`excluded.height`, flaky: sql`excluded.flaky`, a11y: sql`excluded.a11y` },
+        set: { imageHash: sql`excluded.image_hash`, width: sql`excluded.width`, height: sql`excluded.height`, flaky: sql`excluded.flaky`, a11y: sql`excluded.a11y`, errors: sql`excluded.errors` },
       });
     }
   });
@@ -253,18 +261,18 @@ export async function planDiffs(svc: Services, proj: Project, b: Build): Promise
     });
   }
 
-  const issues = planA11yIssues(proj, b, head, baseByKey, isBaseline);
+  const issues = [...planA11yIssues(proj, b, head, baseByKey, isBaseline), ...planErrorIssues(proj, b, head, baseByKey, isBaseline)];
 
   await svc.db.transaction(async (tx) => {
     await tx.delete(diff).where(eq(diff.buildId, b.id));
     for (const part of chunks(rows)) await tx.insert(diff).values(part);
-    await tx.delete(a11yIssue).where(eq(a11yIssue.buildId, b.id));
-    for (const part of chunks(issues)) await tx.insert(a11yIssue).values(part);
-    await tx.update(build).set({ baseBuildId: base?.id ?? null, a11yMode: proj.a11yMode }).where(eq(build.id, b.id));
+    await tx.delete(issue).where(eq(issue.buildId, b.id));
+    for (const part of chunks(issues)) await tx.insert(issue).values(part);
+    await tx.update(build).set({ baseBuildId: base?.id ?? null, a11yMode: proj.a11yMode, errorsMode: proj.errorsMode }).where(eq(build.id, b.id));
   });
 }
 
-/** One accessibility problem: a rule and the element that breaks it. */
+/** One problem in a story: a rule and the element that breaks it, or an error type and its message. */
 const issueKey = (rule: string, target: string) => `${rule}\u0000${target}`;
 
 /**
@@ -275,9 +283,9 @@ const issueKey = (rule: string, target: string) => `${rule}\u0000${target}`;
  */
 export function planA11yIssues(
   proj: Pick<Project, 'a11yMode'>, b: Pick<Build, 'id'>, head: Snapshot[], baseByKey: Map<string, Snapshot>, isBaseline: boolean,
-): (typeof a11yIssue.$inferInsert)[] {
+): NewIssue[] {
   if (proj.a11yMode === 'off') return [];
-  const rows: (typeof a11yIssue.$inferInsert)[] = [];
+  const rows: NewIssue[] = [];
   for (const h of head) {
     if (!h.a11y?.violations.length) continue;
     const old = baseByKey.get(keyOf(h))?.a11y;
@@ -290,12 +298,50 @@ export function planA11yIssues(
         if (known.has(key) || seen.has(key)) continue;
         seen.add(key);
         rows.push({
-          buildId: b.id, storyId: h.storyId, title: h.title, name: h.name, viewport: h.viewport,
+          buildId: b.id, kind: 'a11y', storyId: h.storyId, title: h.title, name: h.name, viewport: h.viewport,
           rule: v.rule, impact: v.impact, help: v.help, helpUrl: v.helpUrl, target: n.target, html: n.html, box: n.box ?? null,
           blocking,
           ...(isBaseline ? { decision: 'approved' as const, autoApproved: true, decidedBy: 'baseline' } : {}),
         });
       }
+    }
+  }
+  return rows;
+}
+
+type NewIssue = typeof issue.$inferInsert;
+
+/** What each type of story error is, in a sentence. Shown above its errors. */
+export const ERROR_HELP: Record<StoryError['type'], string> = {
+  'uncaught-error': 'The story threw an error that nothing caught.',
+  'console-error': 'The story logged an error to the console.',
+  'request-failed': 'A request the story made failed, such as a missing image, font or API call.',
+};
+
+/**
+ * The story errors a build adds: those its base snapshot did not have (same
+ * type and message). Like accessibility, when the base snapshot's errors
+ * were not collected, or there is none, every error counts as new.
+ */
+export function planErrorIssues(
+  proj: Pick<Project, 'errorsMode'>, b: Pick<Build, 'id'>, head: Snapshot[], baseByKey: Map<string, Snapshot>, isBaseline: boolean,
+): NewIssue[] {
+  if (proj.errorsMode === 'off') return [];
+  const rows: NewIssue[] = [];
+  for (const h of head) {
+    if (!h.errors?.length) continue;
+    const known = new Set(baseByKey.get(keyOf(h))?.errors?.map((e) => issueKey(e.type, e.message)) ?? []);
+    const seen = new Set<string>();
+    for (const e of h.errors) {
+      const key = issueKey(e.type, e.message);
+      if (known.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      rows.push({
+        buildId: b.id, kind: 'errors', storyId: h.storyId, title: h.title, name: h.name, viewport: h.viewport,
+        rule: e.type, impact: null, help: ERROR_HELP[e.type] ?? 'Error', helpUrl: '', target: e.message, html: e.detail ?? '', box: null,
+        blocking: proj.errorsMode === 'fail',
+        ...(isBaseline ? { decision: 'approved' as const, autoApproved: true, decidedBy: 'baseline' } : {}),
+      });
     }
   }
   return rows;
@@ -329,7 +375,7 @@ export async function processBuildDiffs(svc: Services, buildId: string): Promise
       }).where(eq(diff.id, d.id));
     });
     await carryApprovalsForward(svc, proj, b);
-    await carryA11yAcceptsForward(svc, proj, b);
+    await carryIssueAcceptsForward(svc, proj, b);
     await recomputeStatus(svc, b.id);
   } catch (err) {
     await failBuild(svc, b.id, err);
@@ -400,30 +446,30 @@ async function carryApprovalsForward(svc: Services, proj: Project, b: Build): Pr
 }
 
 /**
- * Accept a pending accessibility problem when a person accepted exactly the
- * same one (same story, viewport, rule and element) before: earlier in the
+ * Accept a pending issue when a person accepted exactly the same one (same
+ * check, story, viewport, rule and element or message) before: earlier in the
  * same pull request, or in any build for builds on the default branch. Only
  * exact matches count, and only a person's own decisions.
  */
-async function carryA11yAcceptsForward(svc: Services, proj: Project, b: Build): Promise<void> {
-  const pending = await svc.db.select().from(a11yIssue)
-    .where(and(eq(a11yIssue.buildId, b.id), eq(a11yIssue.decision, 'pending'), eq(a11yIssue.blocking, true)));
+async function carryIssueAcceptsForward(svc: Services, proj: Project, b: Build): Promise<void> {
+  const pending = await svc.db.select().from(issue)
+    .where(and(eq(issue.buildId, b.id), eq(issue.decision, 'pending'), eq(issue.blocking, true)));
   if (!pending.length) return;
   const scope = b.branch === proj.defaultBranch
     ? undefined
     : b.prNumber != null ? eq(build.prNumber, b.prNumber) : eq(build.branch, b.branch);
-  const full = (i: Pick<A11yIssue, 'storyId' | 'viewport' | 'rule' | 'target'>) => `${keyOf(i)}\u0000${issueKey(i.rule, i.target)}`;
+  const full = (i: Pick<Issue, 'kind' | 'storyId' | 'viewport' | 'rule' | 'target'>) => `${i.kind}\u0000${keyOf(i)}\u0000${issueKey(i.rule, i.target)}`;
   for (const part of chunks(pending, 500)) {
     const prior = await svc.db
-      .select({ storyId: a11yIssue.storyId, viewport: a11yIssue.viewport, rule: a11yIssue.rule, target: a11yIssue.target, decidedBy: a11yIssue.decidedBy })
-      .from(a11yIssue)
-      .innerJoin(build, eq(build.id, a11yIssue.buildId))
+      .select({ kind: issue.kind, storyId: issue.storyId, viewport: issue.viewport, rule: issue.rule, target: issue.target, decidedBy: issue.decidedBy })
+      .from(issue)
+      .innerJoin(build, eq(build.id, issue.buildId))
       .where(and(
         eq(build.projectId, proj.id),
         ne(build.id, b.id),
-        eq(a11yIssue.decision, 'approved'),
-        eq(a11yIssue.autoApproved, false),
-        inArray(a11yIssue.storyId, [...new Set(part.map((i) => i.storyId))]),
+        eq(issue.decision, 'approved'),
+        eq(issue.autoApproved, false),
+        inArray(issue.storyId, [...new Set(part.map((i) => i.storyId))]),
         scope,
       ))
       .orderBy(desc(build.number));
@@ -432,9 +478,9 @@ async function carryA11yAcceptsForward(svc: Services, proj: Project, b: Build): 
     for (const i of part) {
       if (!byKey.has(full(i))) continue;
       const who = byKey.get(full(i)) ?? 'unknown';
-      await svc.db.update(a11yIssue).set({
+      await svc.db.update(issue).set({
         decision: 'approved', decidedBy: `${who.replace(CARRIED, '')}${CARRIED}`, decidedAt: new Date(),
-      }).where(eq(a11yIssue.id, i.id));
+      }).where(eq(issue.id, i.id));
     }
   }
 }
@@ -456,17 +502,18 @@ export async function countsForBuilds(db: Db, ids: string[]): Promise<Map<string
     else if (r.decision === 'rejected') c.rejected += n;
     else if (!r.auto) c.approved += n;
   }
-  const issues = await db.select({ buildId: a11yIssue.buildId, blocking: a11yIssue.blocking, decision: a11yIssue.decision, auto: a11yIssue.autoApproved, n: count() })
-    .from(a11yIssue).where(inArray(a11yIssue.buildId, ids)).groupBy(a11yIssue.buildId, a11yIssue.blocking, a11yIssue.decision, a11yIssue.autoApproved);
+  const issues = await db.select({ buildId: issue.buildId, kind: issue.kind, blocking: issue.blocking, decision: issue.decision, auto: issue.autoApproved, n: count() })
+    .from(issue).where(inArray(issue.buildId, ids)).groupBy(issue.buildId, issue.kind, issue.blocking, issue.decision, issue.autoApproved);
   for (const r of issues) {
     if (r.auto) continue;
     const c = out.get(r.buildId)!;
     const n = Number(r.n);
-    c.a11yNew += n;
-    if (!r.blocking) c.a11yWarnings += n;
-    else if (r.decision === 'pending') c.a11yPending += n;
-    else if (r.decision === 'rejected') c.a11yRejected += n;
-    else c.a11yAccepted += n;
+    const k = r.kind;
+    c[`${k}New`] += n;
+    if (!r.blocking) c[`${k}Warnings`] += n;
+    else if (r.decision === 'pending') c[`${k}Pending`] += n;
+    else if (r.decision === 'rejected') c[`${k}Rejected`] += n;
+    else c[`${k}Accepted`] += n;
   }
   return out;
 }
@@ -479,12 +526,13 @@ export async function buildCounts(db: Db, b: Build): Promise<BuildCounts> {
 export async function recomputeStatus(svc: Services, buildId: string, notify = false): Promise<Build> {
   const [b] = await svc.db.select().from(build).where(eq(build.id, buildId));
   const counts = await buildCounts(svc.db, b);
-  // Accessibility problems that need a decision count like visual changes.
+  // Accessibility problems and story errors that need a decision count like visual changes.
+  const accepted = counts.approved + counts.a11yAccepted + counts.errorsAccepted;
   const status = statusFromDecisions({
-    pending: counts.pending + counts.a11yPending,
-    approved: counts.approved + counts.a11yAccepted,
-    rejected: counts.rejected + counts.a11yRejected,
-    reviewedChanges: counts.approved + counts.a11yAccepted,
+    pending: counts.pending + counts.a11yPending + counts.errorsPending,
+    approved: accepted,
+    rejected: counts.rejected + counts.a11yRejected + counts.errorsRejected,
+    reviewedChanges: accepted,
   });
   if (status === b.status) {
     // The pull request comment lists each decision, so it changes even when the status does not.
@@ -533,29 +581,29 @@ export async function reviewDiffs(
 }
 
 
-export type A11yReviewTarget = string[] | 'all-pending';
+export type IssueReviewTarget = string[] | 'all-pending';
 
 /**
- * Accept, reject, or undo (back to pending) new accessibility problems of a
- * build. Only problems that need a decision can be reviewed: warnings and a
- * first baseline's problems cannot.
+ * Accept, reject, or undo (back to pending) new issues of one check in a
+ * build. Only issues that need a decision can be reviewed: warnings and a
+ * first baseline's issues cannot.
  */
-export async function reviewA11yIssues(
-  svc: Services, buildId: string, target: A11yReviewTarget, decisionValue: 'approved' | 'rejected' | 'pending', user: string,
+export async function reviewIssues(
+  svc: Services, buildId: string, kind: IssueKind, target: IssueReviewTarget, decisionValue: 'approved' | 'rejected' | 'pending', user: string,
 ): Promise<Build> {
   const [b] = await svc.db.select().from(build).where(eq(build.id, buildId));
   if (!b) throw new HttpError(404, 'Build not found');
   if (!(REVIEWABLE as readonly string[]).includes(b.status)) throw new HttpError(409, `Build is ${b.status}; nothing to review`);
-  const reviewable = and(eq(a11yIssue.buildId, b.id), eq(a11yIssue.blocking, true), eq(a11yIssue.autoApproved, false));
+  const reviewable = and(eq(issue.buildId, b.id), eq(issue.kind, kind), eq(issue.blocking, true), eq(issue.autoApproved, false));
   const where = target === 'all-pending'
-    ? and(reviewable, eq(a11yIssue.decision, 'pending'))
-    : and(reviewable, inArray(a11yIssue.id, target));
+    ? and(reviewable, eq(issue.decision, 'pending'))
+    : and(reviewable, inArray(issue.id, target));
   const pendingNow = decisionValue === 'pending';
-  const updated = await svc.db.update(a11yIssue)
+  const updated = await svc.db.update(issue)
     .set({ decision: decisionValue, decidedBy: pendingNow ? null : user, decidedAt: pendingNow ? null : new Date() })
-    .where(where).returning({ id: a11yIssue.id });
+    .where(where).returning({ id: issue.id });
   if (Array.isArray(target) && updated.length !== new Set(target).size) {
-    throw new HttpError(400, 'Some accessibility problems are not in this build or cannot be reviewed');
+    throw new HttpError(400, `Some ${kind === 'a11y' ? 'accessibility problems' : 'story errors'} are not in this build or cannot be reviewed`);
   }
   return recomputeStatus(svc, b.id, updated.length > 0);
 }

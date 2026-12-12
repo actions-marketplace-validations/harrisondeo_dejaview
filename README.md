@@ -16,6 +16,8 @@ yourself, so there is no limit on the number of screenshots.
 - Remembers approvals: you approve a change one time, not again on every push.
 - Checks every story for accessibility problems with axe-core, and shows the new
   ones as warnings or as changes to review. See [Accessibility checks](#accessibility-checks).
+- Reports errors while each story loads (uncaught errors, console errors and
+  failed requests) in the same way. See [Story errors](#story-errors).
 
 ## Status
 
@@ -325,7 +327,7 @@ repository root. `.env.example` has working values for your own computer.
 | `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
 | `SIGNING_SECRET` | No | A long random string | Signs Snapwise's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
 | `RETENTION_DAYS` | No | `30` | Days to keep builds and their screenshots. Default `30`. `0` keeps everything. See [Old builds and screenshots](#old-builds-and-screenshots) |
-| `SETTINGS_ACCESS` | No | `admin` | Who can change a project's settings, such as [accessibility checks](#accessibility-checks): `read` (anyone who can see the repository), `write` (default: anyone who can push to it) or `admin` (repository admins only) |
+| `SETTINGS_ACCESS` | No | `admin` | Who can change a project's settings, such as [accessibility checks](#accessibility-checks) and [story errors](#story-errors): `read` (anyone who can see the repository), `write` (default: anyone who can push to it) or `admin` (repository admins only) |
 
 The `snapwise` command uses:
 
@@ -357,6 +359,7 @@ Useful options for `capture`:
 | `--verify` | Off | Takes each screenshot two times and marks stories that change between them as flaky |
 | `--crop-padding 8` | `8` | Space in pixels around cropped component stories |
 | `--no-a11y` | — | Skips the accessibility check |
+| `--no-errors` | — | Skips the story error check |
 
 Useful options for `upload`:
 
@@ -461,7 +464,7 @@ a link straight to it in the review app.
 > </details>
 
 The comment is updated, not posted again, when people review and on every
-new build. A pull request without visual changes or accessibility warnings gets no comment. The
+new build. A pull request without visual changes, accessibility warnings or story errors gets no comment. The
 comment has no screenshots: they stay private in Snapwise. Set
 `PR_COMMENTS=false` to turn it off.
 
@@ -528,6 +531,33 @@ Good to know:
 - The local `compare-local` report does not show accessibility problems.
 - An automated check finds only part of all accessibility problems. It does
   not replace testing with a keyboard and a screen reader.
+
+## Story errors
+
+While each story loads, Snapwise records:
+
+- **Uncaught errors**: errors the story throws, and promises nothing catches.
+- **Console errors**: anything the story logs with `console.error`, such as
+  React warnings.
+- **Failed requests**: requests that fail or answer with a 4xx or 5xx status,
+  such as a missing image or font.
+
+Like accessibility, Snapwise only reports **new** errors: errors the same
+story did not have in the baseline. Errors are compared by their message, or
+by the address for a failed request.
+
+The project page has a **Story errors** setting with the same choices: Off,
+Warn (default) or Fail. In the review app, open the **Errors** tab of a build
+to see each error, where it came from, and the screenshot. Accepting an error
+carries over in the same way as an accessibility problem.
+
+Good to know:
+
+- To skip one story, give it the `snapwise-no-errors` tag. To skip all of
+  them, pass `--no-errors` to `capture`.
+- Stories that do not render at all are still capture failures, as before.
+- When the baseline was taken before the check existed, every error counts as
+  new. Run a build on `main` first.
 
 ### Old builds and screenshots
 

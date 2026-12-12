@@ -50,6 +50,12 @@ const a11yResult = z.object({
   })).max(200),
 });
 
+const storyErrors = z.array(z.object({
+  type: z.enum(['uncaught-error', 'console-error', 'request-failed']),
+  message: z.string().min(1).max(2000),
+  detail: z.string().max(4000).optional(),
+})).max(200);
+
 const snapshotsBody = z.object({
   shard: z.number().int().min(1),
   snapshots: z.array(z.object({
@@ -62,6 +68,7 @@ const snapshotsBody = z.object({
     height: z.number().int().positive(),
     flaky: z.boolean().default(false),
     a11y: a11yResult.optional(),
+    errors: storyErrors.optional(),
   })).max(50_000),
 });
 

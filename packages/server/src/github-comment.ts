@@ -15,27 +15,48 @@ function cell(text: string): string {
   return text.replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`).replace(/\s+/g, ' ');
 }
 
-/** "2 visual changes and 1 accessibility problem", leaving out what is zero. */
-export function changesPhrase(visual: number, a11y: number): string {
-  const parts = [visual ? plural(visual, 'visual change') : '', a11y ? plural(a11y, 'accessibility problem') : ''].filter(Boolean);
-  return parts.join(' and ') || 'no changes';
+/** "a, b and c". */
+const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
+
+/** "2 visual changes, 1 accessibility problem and 1 story error", leaving out what is zero. */
+export function changesPhrase(visual: number, a11y: number, errors = 0): string {
+  return list([
+    visual ? plural(visual, 'visual change') : '',
+    a11y ? plural(a11y, 'accessibility problem') : '',
+    errors ? plural(errors, 'story error') : '',
+  ].filter(Boolean)) || 'no changes';
 }
 
-/** The accessibility part of a summary line, or ''. */
-export function a11yFacts(counts: BuildCounts): string {
-  if (!counts.a11yNew) return '';
-  const warnings = counts.a11yWarnings ? ` (${counts.a11yWarnings === counts.a11yNew ? '' : `${counts.a11yWarnings} `}${counts.a11yWarnings === 1 ? 'warning' : 'warnings'})` : '';
-  return `${plural(counts.a11yNew, 'new accessibility problem')}${warnings}`;
+/** New issues that are only warnings, such as "2 accessibility warnings and 1 story error", or ''. */
+export function warningsPhrase(counts: BuildCounts): string {
+  return list([
+    counts.a11yWarnings ? plural(counts.a11yWarnings, 'accessibility warning') : '',
+    counts.errorsWarnings ? plural(counts.errorsWarnings, 'story error') : '',
+  ].filter(Boolean));
+}
+
+/** The accessibility and story error parts of a summary line, or ''. */
+export function issueFacts(counts: BuildCounts): string {
+  const fact = (total: number, warnings: number, what: string) => {
+    if (!total) return '';
+    const note = warnings ? ` (${warnings === total ? '' : `${warnings} `}${warnings === 1 ? 'warning' : 'warnings'})` : '';
+    return `${plural(total, what)}${note}`;
+  };
+  return [
+    fact(counts.a11yNew, counts.a11yWarnings, 'new accessibility problem'),
+    fact(counts.errorsNew, counts.errorsWarnings, 'new story error'),
+  ].filter(Boolean).join(' · ');
 }
 
 function heading(b: Build, counts: BuildCounts): string {
   const changes = counts.changed + counts.new;
-  const warn = counts.a11yWarnings ? ` · ⚠️ ${plural(counts.a11yWarnings, 'accessibility warning')}` : '';
+  const warnings = warningsPhrase(counts);
+  const warn = warnings ? ` · ⚠️ ${warnings}` : '';
   switch (b.status) {
     case 'passed': return `✅ Snapwise: no visual changes${warn}`;
-    case 'approved': return `✅ Snapwise: ${changesPhrase(changes, counts.a11yAccepted)} approved${warn}`;
-    case 'changes': return `🟡 Snapwise: ${changesPhrase(counts.pending, counts.a11yPending)} to review${warn}`;
-    case 'rejected': return `❌ Snapwise: ${changesPhrase(counts.rejected, counts.a11yRejected)} rejected${warn}`;
+    case 'approved': return `✅ Snapwise: ${changesPhrase(changes, counts.a11yAccepted, counts.errorsAccepted)} approved${warn}`;
+    case 'changes': return `🟡 Snapwise: ${changesPhrase(counts.pending, counts.a11yPending, counts.errorsPending)} to review${warn}`;
+    case 'rejected': return `❌ Snapwise: ${changesPhrase(counts.rejected, counts.a11yRejected, counts.errorsRejected)} rejected${warn}`;
     case 'failed': return '❌ Snapwise could not process this build';
     default: return '⏳ Snapwise is comparing screenshots';
   }
@@ -67,7 +88,7 @@ export function commentBodyFor(b: Build, counts: BuildCounts, diffs: CommentDiff
     counts.changed ? `${counts.changed} changed` : '',
     counts.new ? `${counts.new} new` : '',
     counts.removed ? `${counts.removed} removed` : '',
-    a11yFacts(counts),
+    issueFacts(counts),
   ].filter(Boolean).join(' · ') || plural(counts.snapshots, 'snapshot');
   const lines = [COMMENT_MARKER, `### ${heading(b, counts)}`, '', `Build #${b.number} · ${facts} · [Open the review](${reviewUrl})`];
 

@@ -27,6 +27,23 @@ export interface SnapshotRecord {
    * check did not run: turned off for the story, or with --no-a11y.
    */
   a11y?: A11yResult;
+  /**
+   * Errors while the story loaded: uncaught errors, console errors and
+   * failed requests. Missing when the check did not run: turned off for the
+   * story, or with --no-errors.
+   */
+  errors?: StoryError[];
+}
+
+export type StoryErrorType = 'uncaught-error' | 'console-error' | 'request-failed';
+
+/** One error while a story loaded. */
+export interface StoryError {
+  type: StoryErrorType;
+  /** The error message, or the address of the failed request. Stories are compared by this. */
+  message: string;
+  /** More about it: where it came from, the stack, or why the request failed. */
+  detail?: string;
 }
 
 /** Severity, as axe-core reports it. */

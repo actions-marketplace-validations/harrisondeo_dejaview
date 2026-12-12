@@ -4,44 +4,52 @@ import { api, useApi } from '../api.ts';
 import { Shell } from '../components/Shell.tsx';
 import { BuildCountsText, EmptyState, ErrorBox, Spinner, StatusBadge } from '../components/ui.tsx';
 import { shortSha, timeAgo } from '../format.ts';
-import type { A11yMode, BuildSummary, Project } from '../types.ts';
+import type { BuildSummary, CheckMode, Project } from '../types.ts';
 
 interface Page { builds: BuildSummary[]; nextBefore: number | null }
 
-const A11Y_MODES: { mode: A11yMode; label: string; help: string }[] = [
-  { mode: 'off', label: 'Off', help: 'New accessibility problems are not shown.' },
-  { mode: 'warn', label: 'Warn', help: 'New accessibility problems are shown as warnings. Builds still pass.' },
-  { mode: 'fail', label: 'Fail', help: 'New accessibility problems need review, like visual changes. The check stays red until each one is accepted.' },
+const modes = (what: string): { mode: CheckMode; label: string; help: string }[] => [
+  { mode: 'off', label: 'Off', help: `New ${what} are not shown.` },
+  { mode: 'warn', label: 'Warn', help: `New ${what} are shown as warnings. Builds still pass.` },
+  { mode: 'fail', label: 'Fail', help: `New ${what} need review, like visual changes. The check stays red until each one is accepted.` },
 ];
 
-/** The project's settings. Only repository admins can change them. */
+/** The checks besides screenshots, and what their settings say. */
+const CHECKS = [
+  { field: 'a11yMode', label: 'Accessibility checks', modes: modes('accessibility problems') },
+  { field: 'errorsMode', label: 'Story errors', modes: modes('story errors') },
+] as const;
+
+/** The project's settings. Who can change them is the server's choice (SETTINGS_ACCESS). */
 function Settings({ project, onSaved }: { project: Project; onSaved(p: Project): void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const save = async (a11yMode: A11yMode) => {
-    if (a11yMode === project.a11yMode) return;
+  const save = async (field: 'a11yMode' | 'errorsMode', mode: CheckMode) => {
+    if (mode === project[field]) return;
     setSaving(true);
     setError(null);
     try {
-      onSaved((await api<{ project: Project }>(`/projects/${project.id}`, { method: 'PATCH', body: { a11yMode } })).project);
+      onSaved((await api<{ project: Project }>(`/projects/${project.id}`, { method: 'PATCH', body: { [field]: mode } })).project);
     } catch (e) {
       setError(e as Error);
     } finally {
       setSaving(false);
     }
   };
-  const current = A11Y_MODES.find((m) => m.mode === project.a11yMode)!;
+  const who = !project.canEditSettings ? ` Only ${project.settingsAccess === 'admin' ? 'repository admins' : 'people with write access to the repository'} can change this.` : '';
   return (
     <section className="sw-settings" aria-label="Settings">
-      <div className="row">
-        <strong>Accessibility checks</strong>
-        <div className="sw-seg" role="group" aria-label="Accessibility checks">
-          {A11Y_MODES.map((m) => (
-            <button key={m.mode} aria-pressed={project.a11yMode === m.mode} disabled={!project.canEditSettings || saving} onClick={() => void save(m.mode)}>{m.label}</button>
-          ))}
+      {CHECKS.map((check) => (
+        <div className="row" key={check.field}>
+          <strong>{check.label}</strong>
+          <div className="sw-seg" role="group" aria-label={check.label}>
+            {check.modes.map((m) => (
+              <button key={m.mode} aria-pressed={project[check.field] === m.mode} disabled={!project.canEditSettings || saving} onClick={() => void save(check.field, m.mode)}>{m.label}</button>
+            ))}
+          </div>
+          <span className="sw-muted">{check.modes.find((m) => m.mode === project[check.field])?.help}{who} Applies to new builds.</span>
         </div>
-        <span className="sw-muted">{current.help}{!project.canEditSettings && ` Only ${project.settingsAccess === 'admin' ? 'repository admins' : 'people with write access to the repository'} can change this.`} Applies to new builds.</span>
-      </div>
+      ))}
       {error && <ErrorBox error={error} />}
     </section>
   );

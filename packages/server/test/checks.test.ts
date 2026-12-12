@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
-import { eq, sql } from 'drizzle-orm';
-import type { A11yResult, CaptureManifest } from '@snapwise/core';
+import { and, eq, sql } from 'drizzle-orm';
+import type { A11yResult, CaptureManifest, StoryError } from '@snapwise/core';
 import { upload } from '../../cli/src/upload.ts';
 import { createApp } from '../src/app.ts';
 import { createProject } from '../src/auth.ts';
-import { processBuildDiffs, reviewA11yIssues, type Services } from '../src/builds.ts';
+import { processBuildDiffs, reviewIssues, type Services } from '../src/builds.ts';
 import { connect, runMigrations, type Database } from '../src/db/client.ts';
-import { a11yIssue, project, type Project, type Session } from '../src/db/schema.ts';
+import { issue as issueTable, project, type Project, type Session } from '../src/db/schema.ts';
 import { InlineQueue } from '../src/queue.ts';
 import type { SettingsAccess } from '../src/config.ts';
 import { TokenCipher, type AuthProvider, type GitHubUser, type Permission } from '../src/session.ts';
@@ -35,7 +35,7 @@ const headings = { rule: 'heading-order', impact: 'moderate' as const, help: 'He
 
 const enabled = await dbReachable();
 
-describe.skipIf(!enabled)('accessibility checks', () => {
+describe.skipIf(!enabled)('accessibility checks and story errors', () => {
   let work: string;
   let database: Database;
   let svc: Services;
@@ -52,21 +52,28 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     handler = createApp(svc, { review: { auth, cipher: new TokenCipher('session-secret'), publicUrl: base, settingsAccess } }).fetch;
   };
 
+  type SendOptions = { commit: string; branch?: string; pr?: number; ancestors?: string[] };
   /** Upload one story, button--primary, with the same pixels every time and the given accessibility result. */
-  const send = async (a11y: A11yResult | undefined, opts: { commit: string; branch?: string; pr?: number; ancestors?: string[] }) => {
+  const send = (a11y: A11yResult | undefined, opts: SendOptions) => sendWith({ a11y }, opts);
+  /** The same, with the given story errors. */
+  const sendErrors = (errors: StoryError[] | undefined, opts: SendOptions) => sendWith({ errors }, opts);
+  const sendWith = async (checks: { a11y?: A11yResult; errors?: StoryError[] }, opts: SendOptions) => {
     const dir = await makeCapture(join(work, `cap-${++n}`), { 'button--primary': BLUE });
     const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as CaptureManifest;
-    if (a11y) manifest.snapshots[0].a11y = a11y;
+    if (checks.a11y) manifest.snapshots[0].a11y = checks.a11y;
+    if (checks.errors) manifest.snapshots[0].errors = checks.errors;
     await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
     const result = await upload({ dir, apiUrl: base, token, commitSha: opts.commit, branch: opts.branch ?? 'main', prNumber: opts.pr, ancestors: opts.ancestors ?? [], buildKey: `k-${n}` });
     await queue.idle();
     return result;
   };
   const statusOf = async (id: string) => (await fetch(`${base}/api/ci/builds/${id}`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json())) as {
-    build: { status: string; a11yMode: string | null }; counts: Record<string, number>;
+    build: { status: string; a11yMode: string | null; errorsMode: string | null }; counts: Record<string, number>;
   };
-  const issuesOf = (buildId: string) => svc.db.select().from(a11yIssue).where(eq(a11yIssue.buildId, buildId));
+  const issuesOf = (buildId: string) => svc.db.select().from(issueTable).where(and(eq(issueTable.buildId, buildId), eq(issueTable.kind, 'a11y')));
   const setMode = (mode: 'off' | 'warn' | 'fail') => svc.db.update(project).set({ a11yMode: mode }).where(eq(project.id, projectId));
+  const errorsOf = (buildId: string) => svc.db.select().from(issueTable).where(and(eq(issueTable.buildId, buildId), eq(issueTable.kind, 'errors')));
+  const setErrorsMode = (mode: 'off' | 'warn' | 'fail') => svc.db.update(project).set({ errorsMode: mode }).where(eq(project.id, projectId));
 
   async function signIn(user: string): Promise<string> {
     auth.nextUser = user;
@@ -80,7 +87,7 @@ describe.skipIf(!enabled)('accessibility checks', () => {
   });
 
   beforeAll(async () => {
-    work = await mkdtemp(join(tmpdir(), 'sw-a11y-'));
+    work = await mkdtemp(join(tmpdir(), 'sw-checks-'));
     await resetDatabase();
     await runMigrations(DB_URL);
     database = connect(DB_URL);
@@ -132,7 +139,7 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     expect((await statusOf(first.id)).counts).toMatchObject({ a11yNew: 1, a11yPending: 1, pending: 0 });
 
     const [issue] = await issuesOf(first.id);
-    const reviewed = await reviewA11yIssues(svc, first.id, [issue.id], 'approved', 'alice');
+    const reviewed = await reviewIssues(svc, first.id, 'a11y', [issue.id], 'approved', 'alice');
     expect(reviewed.status).toBe('approved');
 
     // The next push builds on the accepted one: its problems are the base, so nothing is new.
@@ -157,7 +164,7 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     await setMode('fail');
     await send({ violations: [] }, { commit: 'aaa0001' });
     const pr = await send({ violations: [headings] }, { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
-    const updated = await reviewA11yIssues(svc, pr.id, 'all-pending', 'rejected', 'alice');
+    const updated = await reviewIssues(svc, pr.id, 'a11y', 'all-pending', 'rejected', 'alice');
     expect(updated.status).toBe('rejected');
     expect((await statusOf(pr.id)).counts.a11yRejected).toBe(1);
   });
@@ -223,5 +230,72 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     useAccess('read');
     expect(await canEdit(carol)).toBe(true);
     expect((await change(carol, 'off')).status).toBe(200);
+  });
+
+  const thrown: StoryError = { type: 'uncaught-error', message: 'TypeError: user is undefined', detail: '    at Card (/assets/Card.js:1:20)' };
+  const missing: StoryError = { type: 'request-failed', message: '/images/logo.png', detail: 'HTTP 404 Not Found' };
+
+  it('warns about new story errors by default, and only counts errors the base did not have', async () => {
+    const main = await sendErrors([missing], { commit: 'aaa0001' });
+    expect((await statusOf(main.id)).build.status).toBe('passed');
+    expect((await errorsOf(main.id)).map((i) => [i.rule, i.decidedBy])).toEqual([['request-failed', 'baseline']]);
+
+    const pr = await sendErrors([missing, thrown], { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    const { build, counts } = await statusOf(pr.id);
+    expect(build).toMatchObject({ status: 'passed', errorsMode: 'warn' });
+    expect(counts).toMatchObject({ errorsNew: 1, errorsWarnings: 1, errorsPending: 0, a11yNew: 0 });
+    expect((await errorsOf(pr.id)).map((i) => [i.rule, i.target, i.html, i.blocking])).toEqual([['uncaught-error', thrown.message, thrown.detail, false]]);
+  });
+
+  it('needs a decision for new story errors when the project fails on them, apart from accessibility', async () => {
+    await setErrorsMode('fail');
+    await sendErrors([], { commit: 'aaa0001' });
+    const pr = await sendWith({ a11y: { violations: [headings] }, errors: [thrown] }, { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    expect((await statusOf(pr.id)).build.status).toBe('changes');
+    expect((await statusOf(pr.id)).counts).toMatchObject({ errorsPending: 1, a11yWarnings: 1, a11yPending: 0 });
+
+    // Accepting accessibility problems does not touch story errors.
+    await expect(reviewIssues(svc, pr.id, 'a11y', (await issuesOf(pr.id)).map((i) => i.id), 'approved', 'alice')).rejects.toThrow(/accessibility problems/);
+    const accepted = await reviewIssues(svc, pr.id, 'errors', 'all-pending', 'approved', 'alice');
+    expect(accepted.status).toBe('approved');
+
+    // After a rebase, the same error in the same story is accepted already; another one is not.
+    const again = await sendErrors([thrown], { commit: 'bbb0102', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    expect((await statusOf(again.id)).build.status).toBe('approved');
+    expect((await errorsOf(again.id))[0].decidedBy).toBe('alice (carried forward)');
+    const other = await sendErrors([thrown, missing], { commit: 'bbb0103', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    expect((await statusOf(other.id)).counts).toMatchObject({ errorsPending: 1, errorsAccepted: 1 });
+
+    const rejected = await reviewIssues(svc, other.id, 'errors', 'all-pending', 'rejected', 'bob');
+    expect(rejected.status).toBe('rejected');
+  });
+
+  it('records no story errors when the check is off, and treats errors as new when the base did not collect them', async () => {
+    await setErrorsMode('off');
+    await sendErrors(undefined, { commit: 'aaa0001' });
+    const off = await sendErrors([thrown], { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    expect(await errorsOf(off.id)).toEqual([]);
+
+    await setErrorsMode('fail');
+    const on = await sendErrors([thrown], { commit: 'ccc0001', branch: 'other', pr: 8, ancestors: ['aaa0001'] });
+    expect((await statusOf(on.id)).counts.errorsPending).toBe(1);
+  });
+
+  it('serves story errors and changes their setting', async () => {
+    const alice = await signIn('alice');
+    const changed = await call(alice, 'PATCH', `/projects/${projectId}`, { errorsMode: 'fail' });
+    expect(((await changed.json()) as { project: { errorsMode: string; a11yMode: string } }).project).toMatchObject({ errorsMode: 'fail', a11yMode: 'warn' });
+    expect((await call(alice, 'PATCH', `/projects/${projectId}`, {})).status).toBe(400);
+
+    await sendErrors([], { commit: 'aaa0001' });
+    const pr = await sendErrors([thrown], { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    const listed = await (await call(alice, 'GET', `/builds/${pr.id}/errors`)).json() as { mode: string; issues: { id: string; rule: string; target: string; help: string; image: { url: string } | null }[] };
+    expect(listed.mode).toBe('fail');
+    expect(listed.issues).toMatchObject([{ rule: 'uncaught-error', target: thrown.message, help: 'The story threw an error that nothing caught.' }]);
+    expect(listed.issues[0].image).not.toBeNull();
+    expect(((await (await call(alice, 'GET', `/builds/${pr.id}/a11y`)).json()) as { issues: unknown[] }).issues).toEqual([]);
+
+    const reviewed = await call(alice, 'POST', `/builds/${pr.id}/errors/review`, { decision: 'approved', all: true });
+    expect(((await reviewed.json()) as { build: { status: string } }).build.status).toBe('approved');
   });
 });

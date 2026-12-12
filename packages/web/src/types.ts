@@ -22,9 +22,17 @@ export interface BuildCounts {
   a11yAccepted: number;
   a11yRejected: number;
   a11yWarnings: number;
+  errorsNew: number;
+  errorsPending: number;
+  errorsAccepted: number;
+  errorsRejected: number;
+  errorsWarnings: number;
 }
 
-export type A11yMode = 'off' | 'warn' | 'fail';
+/** What a check's new problems do: nothing, show as warnings, or need review. */
+export type CheckMode = 'off' | 'warn' | 'fail';
+/** The checks besides screenshots: accessibility, and errors while a story loads. */
+export type IssueKind = 'a11y' | 'errors';
 
 export interface BuildSummary {
   id: string;
@@ -44,7 +52,8 @@ export interface Project {
   repo: string | null;
   defaultBranch: string;
   permission: Permission;
-  a11yMode: A11yMode;
+  a11yMode: CheckMode;
+  errorsMode: CheckMode;
   /** Repository admins can change settings. Only on the project page. */
   canEditSettings?: boolean;
   /** Who may change settings on this server. Only on the project page. */
@@ -53,7 +62,7 @@ export interface Project {
 }
 
 export interface BuildDetail {
-  build: BuildSummary & { storybookUrl: string | null; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: A11yMode | null };
+  build: BuildSummary & { storybookUrl: string | null; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: CheckMode | null; errorsMode: CheckMode | null };
   base: { id: string; number: number; commitSha: string; branch: string } | null;
   project: Project;
 }
@@ -78,7 +87,8 @@ export interface Diff {
   urls: { base: string | null; head: string | null; diff: string | null; mask: string | null; heatmap?: string | null };
 }
 
-export interface A11yIssue {
+/** An accessibility problem, or a story error (then `rule` is its type and `target` its message). */
+export interface Issue {
   id: string;
   storyId: string;
   title: string;

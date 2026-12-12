@@ -3,7 +3,7 @@ import { and, eq, max } from 'drizzle-orm';
 import type { BuildCounts } from './builds.ts';
 import type { Db } from './db/client.ts';
 import { build, diff, project, type Build } from './db/schema.ts';
-import { a11yFacts, changesPhrase, COMMENT_MARKER, commentBodyFor } from './github-comment.ts';
+import { changesPhrase, COMMENT_MARKER, commentBodyFor, issueFacts, warningsPhrase } from './github-comment.ts';
 
 export const CHECK_NAME = 'Snapwise';
 
@@ -41,9 +41,10 @@ export function checkStateFor(b: Build, counts: BuildCounts, reviewUrl: string):
     counts.changed ? `${counts.changed} changed` : '',
     counts.new ? `${counts.new} new` : '',
     counts.removed ? `${counts.removed} removed` : '',
-    a11yFacts(counts),
+    issueFacts(counts),
   ].filter(Boolean).join(' · ');
-  const warn = counts.a11yWarnings ? ` · ${plural(counts.a11yWarnings, 'accessibility warning')}` : '';
+  const warnings = warningsPhrase(counts);
+  const warn = warnings ? ` · ${warnings}` : '';
   const link = `[Open the build in Snapwise](${reviewUrl})`;
   switch (b.status) {
     case 'uploading':
@@ -53,14 +54,14 @@ export function checkStateFor(b: Build, counts: BuildCounts, reviewUrl: string):
     case 'passed':
       return { status: 'completed', conclusion: 'success', title: `No visual changes${warn}`, summary: `Build #${b.number}: ${facts}.\n\n${link}` };
     case 'approved':
-      return { status: 'completed', conclusion: 'success', title: `${cap(changesPhrase(changes, counts.a11yAccepted))} approved${warn}`, summary: `Build #${b.number}: ${facts}. All changes are approved.\n\n${link}` };
+      return { status: 'completed', conclusion: 'success', title: `${cap(changesPhrase(changes, counts.a11yAccepted, counts.errorsAccepted))} approved${warn}`, summary: `Build #${b.number}: ${facts}. All changes are approved.\n\n${link}` };
     case 'changes':
       return {
-        status: 'completed', conclusion: 'action_required', title: `${cap(changesPhrase(counts.pending, counts.a11yPending))} to review`,
+        status: 'completed', conclusion: 'action_required', title: `${cap(changesPhrase(counts.pending, counts.a11yPending, counts.errorsPending))} to review`,
         summary: `Build #${b.number}: ${facts}.\n\nApprove or reject them in Snapwise. This check turns green when every one is approved.\n\n${link}`,
       };
     case 'rejected':
-      return { status: 'completed', conclusion: 'failure', title: `${cap(changesPhrase(counts.rejected, counts.a11yRejected))} rejected`, summary: `Build #${b.number}: ${facts}. A reviewer rejected some changes.\n\n${link}` };
+      return { status: 'completed', conclusion: 'failure', title: `${cap(changesPhrase(counts.rejected, counts.a11yRejected, counts.errorsRejected))} rejected`, summary: `Build #${b.number}: ${facts}. A reviewer rejected some changes.\n\n${link}` };
     case 'failed':
       return { status: 'completed', conclusion: 'failure', title: 'Snapwise could not process this build', summary: `${b.error ?? 'Unknown error'}\n\n${link}` };
   }
@@ -207,8 +208,8 @@ export class GitHubChecks {
       id = undefined; // Someone deleted it: post a new one if there is something to say.
       this.commentIds.delete(key);
     }
-    // Accessibility warnings are worth a comment even when the build passed.
-    if (row.b.status === 'passed' && !counts.a11yWarnings) return;
+    // Accessibility and story error warnings are worth a comment even when the build passed.
+    if (row.b.status === 'passed' && !counts.a11yWarnings && !counts.errorsWarnings) return;
     const res = await this.github(`/repos/${row.repo}/issues/${row.b.prNumber}/comments`, { method: 'POST', token, body: { body } });
     if (res.status === 403) {
       if (!this.noCommentAccess.has(row.repo)) {

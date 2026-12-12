@@ -4,8 +4,8 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { createProject, projectsForRepo } from './auth.ts';
-import { buildCounts, countsForBuilds, reviewA11yIssues, reviewDiffs, type BuildCounts, type Services } from './builds.ts';
-import { a11yIssue, build, diff, project, snapshot, type Build, type Project, type Session } from './db/schema.ts';
+import { buildCounts, countsForBuilds, reviewDiffs, reviewIssues, type BuildCounts, type Services } from './builds.ts';
+import { build, diff, issue, project, snapshot, type Build, type IssueKind, type Project, type Session } from './db/schema.ts';
 import type { SettingsAccess } from './config.ts';
 import { HttpError } from './errors.ts';
 import { createSession, deleteSession, findSession, type AuthProvider, type Permission, type TokenCipher } from './session.ts';
@@ -48,12 +48,17 @@ const summary = (b: Build, counts: BuildCounts): BuildSummary => ({
 });
 
 const projectView = (p: Project, permission: Permission) => ({
-  id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission, a11yMode: p.a11yMode,
+  id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission, a11yMode: p.a11yMode, errorsMode: p.errorsMode,
 });
 
-const settingsBody = z.object({ a11yMode: z.enum(['off', 'warn', 'fail']) });
+const checkMode = z.enum(['off', 'warn', 'fail']);
+const settingsBody = z.object({ a11yMode: checkMode.optional(), errorsMode: checkMode.optional() })
+  .refine((b) => b.a11yMode !== undefined || b.errorsMode !== undefined, { message: 'Give a11yMode or errorsMode' });
 
-const a11yReviewBody = z.object({
+/** The checks whose issues the review app shows, by their name in URLs. */
+const KINDS = 'a11y|errors';
+
+const issueReviewBody = z.object({
   decision: z.enum(['approved', 'rejected', 'pending']),
   issueIds: z.array(z.string().uuid()).max(10_000).optional(),
   all: z.boolean().optional(),
@@ -203,8 +208,9 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
       throw new HttpError(403, `Only ${who} can change its settings.`);
     }
     const input = settingsBody.parse(await c.req.json().catch(() => ({})));
-    const [updated] = await svc.db.update(project).set({ a11yMode: input.a11yMode }).where(eq(project.id, p.id)).returning();
-    console.log(`[projects] ${c.get('session').userLogin} set accessibility to "${input.a11yMode}" for ${p.name}`);
+    const [updated] = await svc.db.update(project).set(input).where(eq(project.id, p.id)).returning();
+    const changes = [input.a11yMode && `accessibility to "${input.a11yMode}"`, input.errorsMode && `story errors to "${input.errorsMode}"`].filter(Boolean).join(' and ');
+    console.log(`[projects] ${c.get('session').userLogin} set ${changes} for ${p.name}`);
     return c.json({ project: await settingsView(c, updated, permission) });
   });
 
@@ -225,7 +231,7 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const { build: b, project: p, permission } = await loadBuild(c, c.req.param('id'));
     const [base] = b.baseBuildId ? await svc.db.select().from(build).where(eq(build.id, b.baseBuildId)) : [];
     return c.json({
-      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length, a11yMode: b.a11yMode },
+      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length, a11yMode: b.a11yMode, errorsMode: b.errorsMode },
       base: base ? { id: base.id, number: base.number, commitSha: base.commitSha, branch: base.branch } : null,
       project: projectView(p, permission),
     });
@@ -251,11 +257,12 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     return c.json({ diffs });
   });
 
-  // New accessibility problems, with the screenshot each one is on.
-  api.get('/builds/:id/a11y', async (c) => {
+  // New accessibility problems or story errors, with the screenshot each one is on.
+  api.get(`/builds/:id/:kind{${KINDS}}`, async (c) => {
     const { build: b } = await loadBuild(c, c.req.param('id'));
-    const rows = await svc.db.select().from(a11yIssue).where(eq(a11yIssue.buildId, b.id))
-      .orderBy(a11yIssue.title, a11yIssue.name, a11yIssue.viewport, a11yIssue.rule, a11yIssue.target);
+    const kind = c.req.param('kind') as IssueKind;
+    const rows = await svc.db.select().from(issue).where(and(eq(issue.buildId, b.id), eq(issue.kind, kind)))
+      .orderBy(issue.title, issue.name, issue.viewport, issue.rule, issue.target);
     const shots = rows.length
       ? await svc.db.select({ storyId: snapshot.storyId, viewport: snapshot.viewport, imageHash: snapshot.imageHash, width: snapshot.width, height: snapshot.height })
         .from(snapshot).where(and(eq(snapshot.buildId, b.id), inArray(snapshot.storyId, [...new Set(rows.map((r) => r.storyId))])))
@@ -264,7 +271,7 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const urls = new Map<string, string>();
     for (const s of shots) if (!urls.has(s.imageHash)) urls.set(s.imageHash, await svc.storage.presignGet(keys.image(s.imageHash)));
     return c.json({
-      mode: b.a11yMode,
+      mode: kind === 'a11y' ? b.a11yMode : b.errorsMode,
       issues: rows.map((r) => {
         const shot = shotOf.get(`${r.storyId}\u0000${r.viewport}`);
         return {
@@ -277,10 +284,11 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     });
   });
 
-  api.post('/builds/:id/a11y/review', async (c) => {
+  api.post(`/builds/:id/:kind{${KINDS}}/review`, async (c) => {
     const { build: b } = await loadBuild(c, c.req.param('id'), 'write');
-    const input = a11yReviewBody.parse(await c.req.json().catch(() => ({})));
-    const updated = await reviewA11yIssues(svc, b.id, input.issueIds ?? 'all-pending', input.decision, c.get('session').userLogin);
+    const input = issueReviewBody.parse(await c.req.json().catch(() => ({})));
+    const kind = c.req.param('kind') as IssueKind;
+    const updated = await reviewIssues(svc, b.id, kind, input.issueIds ?? 'all-pending', input.decision, c.get('session').userLogin);
     return c.json({ build: summary(updated, await buildCounts(svc.db, updated)) });
   });
 

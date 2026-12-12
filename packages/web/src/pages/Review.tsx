@@ -4,9 +4,9 @@ import { api, useApi } from '../api.ts';
 import { Shell } from '../components/Shell.tsx';
 import { ConfirmDialog, ErrorBox, Icon, Spinner, StatusBadge, EmptyState } from '../components/ui.tsx';
 import { Viewer, ViewerToolbar, type ViewSettings } from '../components/Viewer.tsx';
-import { A11yReview } from '../components/A11y.tsx';
+import { IssueReview } from '../components/Issues.tsx';
 import { plural, shortSha, timeAgo } from '../format.ts';
-import type { A11yIssue, A11yMode, BuildDetail, BuildSummary, Decision, Diff } from '../types.ts';
+import type { BuildDetail, BuildSummary, CheckMode, Decision, Diff, Issue, IssueKind } from '../types.ts';
 
 type Filter = 'pending' | 'approved' | 'rejected' | 'all';
 const FILTERS: { key: Filter; label: string }[] = [
@@ -46,11 +46,18 @@ export function ReviewPage() {
   const detail = useApi<BuildDetail>(`/builds/${id}`);
   const diffsRes = useApi<{ diffs: Diff[] }>(`/builds/${id}/diffs`);
   const diffs = useMemo(() => diffsRes.data?.diffs ?? [], [diffsRes.data]);
-  const a11yRes = useApi<{ mode: A11yMode | null; issues: A11yIssue[] }>(`/builds/${id}/a11y`);
-  const issues = useMemo(() => a11yRes.data?.issues ?? [], [a11yRes.data]);
-  const [tabChoice, setTab] = useState<'visual' | 'a11y' | null>(null);
-  // Accessibility when the link asks for it or there are no visual changes to show.
-  const tab = issues.length && (!diffs.length || (tabChoice ?? (params.get('tab') === 'a11y' ? 'a11y' : 'visual')) === 'a11y') ? 'a11y' : 'visual';
+  const a11yRes = useApi<{ mode: CheckMode | null; issues: Issue[] }>(`/builds/${id}/a11y`);
+  const errorsRes = useApi<{ mode: CheckMode | null; issues: Issue[] }>(`/builds/${id}/errors`);
+  const issuesOf = useMemo(() => ({ a11y: a11yRes.data?.issues ?? [], errors: errorsRes.data?.issues ?? [] }), [a11yRes.data, errorsRes.data]);
+  const issueRes = { a11y: a11yRes, errors: errorsRes };
+  const [tabChoice, setTab] = useState<'visual' | IssueKind | null>(null);
+  // The tab picked, or the one the link asks for; if that one is empty, the first with something in it.
+  const tab = (() => {
+    const has = { visual: diffs.length > 0, a11y: issuesOf.a11y.length > 0, errors: issuesOf.errors.length > 0 };
+    const asked = tabChoice ?? params.get('tab');
+    if (asked === 'visual' || asked === 'a11y' || asked === 'errors') { if (has[asked]) return asked; }
+    return has.visual ? 'visual' : has.a11y ? 'a11y' : has.errors ? 'errors' : 'visual';
+  })();
 
   const [filter, setFilter] = useState<Filter | null>(null);
   const [query, setQuery] = useState('');
@@ -114,14 +121,14 @@ export function ReviewPage() {
     }
   };
 
-  const reviewA11y = async (decision: Decision, issueIds: string[]) => {
+  const reviewIssues = async (kind: IssueKind, decision: Decision, issueIds: string[]) => {
     if (!canReview || busy || !issueIds.length) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ build: BuildSummary }>(`/builds/${id}/a11y/review`, { method: 'POST', body: { decision, issueIds } });
+      const res = await api<{ build: BuildSummary }>(`/builds/${id}/${kind}/review`, { method: 'POST', body: { decision, issueIds } });
       applyBuild(res.build);
-      a11yRes.reload();
+      issueRes[kind].reload();
     } catch (e) {
       setError(e as Error);
     } finally {
@@ -141,7 +148,7 @@ export function ReviewPage() {
       if (e.key === 'Escape') t.blur();
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || confirm || tab === 'a11y') return;
+    if (e.metaKey || e.ctrlKey || e.altKey || confirm || tab !== 'visual') return;
     const k = e.key.toLowerCase();
     if (k === 'j') select(visible[index + 1]);
     else if (k === 'k') select(visible[index - 1]);
@@ -178,20 +185,25 @@ export function ReviewPage() {
     { label: build ? `Build #${build.number}` : '…' },
   ];
 
-  if (detail.error || diffsRes.error || a11yRes.error) {
-    return <Shell crumbs={crumbs}><main className="sw-page"><ErrorBox error={(detail.error ?? diffsRes.error ?? a11yRes.error)!} onRetry={() => { detail.reload(); diffsRes.reload(); a11yRes.reload(); }} /></main></Shell>;
+  const loadError = detail.error ?? diffsRes.error ?? a11yRes.error ?? errorsRes.error;
+  if (loadError) {
+    return <Shell crumbs={crumbs}><main className="sw-page"><ErrorBox error={loadError} onRetry={() => { detail.reload(); diffsRes.reload(); a11yRes.reload(); errorsRes.reload(); }} /></main></Shell>;
   }
-  if (!build || !diffsRes.data || !a11yRes.data) return <Shell crumbs={crumbs}><main className="sw-page"><Spinner /></main></Shell>;
+  if (!build || !diffsRes.data || !a11yRes.data || !errorsRes.data) return <Shell crumbs={crumbs}><main className="sw-page"><Spinner /></main></Shell>;
 
-  const a11yPending = issues.filter((i) => i.blocking && !i.autoApproved && i.decision === 'pending').length;
-  const tabs = issues.length > 0 && (
+  const waiting = (list: Issue[]) => list.filter((i) => i.blocking && !i.autoApproved && i.decision === 'pending').length;
+  const issueTab = (kind: IssueKind, label: string) => issuesOf[kind].length > 0 && (
+    <button role="tab" aria-pressed={tab === kind} aria-selected={tab === kind} onClick={() => setTab(kind)}>
+      {label}<span className={`n${waiting(issuesOf[kind]) ? ' attention' : ''}`}>{issuesOf[kind].length}</span>
+    </button>
+  );
+  const tabs = (issuesOf.a11y.length > 0 || issuesOf.errors.length > 0) && (
     <div className="sw-seg sw-tabs" role="tablist" aria-label="What to review">
       <button role="tab" aria-pressed={tab === 'visual'} aria-selected={tab === 'visual'} disabled={!diffs.length} onClick={() => setTab('visual')}>
         Visual<span className="n">{diffs.length}</span>
       </button>
-      <button role="tab" aria-pressed={tab === 'a11y'} aria-selected={tab === 'a11y'} onClick={() => setTab('a11y')}>
-        Accessibility<span className={`n${a11yPending ? ' attention' : ''}`}>{issues.length}</span>
-      </button>
+      {issueTab('a11y', 'Accessibility')}
+      {issueTab('errors', 'Errors')}
     </div>
   );
 
@@ -222,10 +234,11 @@ export function ReviewPage() {
           {build.status === 'uploading' ? `${build.shardsCompleted} of ${build.shardTotal} shards uploaded.` : 'This page updates when it is done.'}
           <div style={{ marginTop: 12 }}><button className="sw-button" onClick={() => { detail.reload(); diffsRes.reload(); }}>Refresh</button></div>
         </EmptyState>
-      ) : !diffs.length && !issues.length ? (
+      ) : !diffs.length && !issuesOf.a11y.length && !issuesOf.errors.length ? (
         <EmptyState title="No visual changes">All {plural(build.counts.snapshots, 'snapshot')} match the baseline.</EmptyState>
-      ) : tab === 'a11y' ? (
-        <A11yReview issues={issues} mode={a11yRes.data.mode} canReview={canReview} busy={busy} tabs={tabs} onReview={(d, ids) => void reviewA11y(d, ids)} />
+      ) : tab !== 'visual' ? (
+        <IssueReview key={tab} kind={tab} issues={issuesOf[tab]} mode={issueRes[tab].data!.mode} canReview={canReview} busy={busy} tabs={tabs}
+          onReview={(d, ids) => void reviewIssues(tab, d, ids)} />
       ) : (
         <div className="sw-body">
           <aside className="sw-sidebar">

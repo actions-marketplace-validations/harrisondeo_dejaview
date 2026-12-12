@@ -99,7 +99,8 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
     shard: shard.index,
     snapshots: manifest.snapshots.map((s) => ({
       storyId: s.storyId, title: s.title, name: s.name, viewport: s.viewport,
-      hash: s.hash, width: s.width, height: s.height, flaky: s.flaky, ...(s.a11y ? { a11y: s.a11y } : {}),
+      hash: s.hash, width: s.width, height: s.height, flaky: s.flaky,
+      ...(s.a11y ? { a11y: s.a11y } : {}), ...(s.errors ? { errors: s.errors } : {}),
     })),
   });
   let { build: current } = await call<{ build: BuildSummary }>('POST', `/builds/${build.id}/shards/${shard.index}/complete`);
@@ -115,6 +116,7 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
   if (!counts) ({ counts } = await call<{ counts: Record<string, number> }>('GET', `/builds/${build.id}`));
   log(`Build #${current.number}: ${current.status}` + (counts ? ` (${counts.changed} changed, ${counts.new} new, ${counts.removed} removed, ${counts.pending} to review)` : ''));
   if (counts?.a11yNew) log(`Accessibility: ${counts.a11yNew} new ${counts.a11yNew === 1 ? 'problem' : 'problems'} (${counts.a11yWarnings ?? 0} warnings, ${counts.a11yPending ?? 0} to review)`);
+  if (counts?.errorsNew) log(`Story errors: ${counts.errorsNew} new ${counts.errorsNew === 1 ? 'error' : 'errors'} (${counts.errorsWarnings ?? 0} warnings, ${counts.errorsPending ?? 0} to review)`);
   return { ...current, counts, reviewUrl: `${api}/builds/${build.id}` };
 }
 
@@ -123,30 +125,38 @@ export interface Outcome {
   ok: boolean;
   /** One line for people, with what to do next. */
   message: string;
-  /** New accessibility problems that are only warnings, in one line. */
+  /** New accessibility problems and story errors that are only warnings, in one line. */
   warning?: string;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** "2 visual changes and 1 accessibility problem", leaving out what is zero. */
-const changes = (visual: number, a11y = 0) =>
-  [visual || !a11y ? plural(visual, 'visual change') : '', a11y ? plural(a11y, 'accessibility problem') : ''].filter(Boolean).join(' and ');
+const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
+/** "2 visual changes, 1 accessibility problem and 1 story error", leaving out what is zero. */
+const changes = (visual: number, a11y = 0, errors = 0) => list([
+  visual || (!a11y && !errors) ? plural(visual, 'visual change') : '',
+  a11y ? plural(a11y, 'accessibility problem') : '',
+  errors ? plural(errors, 'story error') : '',
+].filter(Boolean));
 
 /** Whether a finished build should pass or fail CI with --fail-on-changes. */
 export function outcomeFor(build: Pick<BuildSummary, 'status' | 'counts' | 'reviewUrl'>): Outcome {
   const c = build.counts ?? {};
   const review = build.reviewUrl ? ` Review: ${build.reviewUrl}` : '';
-  const warning = c.a11yWarnings ? `${plural(c.a11yWarnings, 'new accessibility problem')}.${review}` : undefined;
+  const warned = list([
+    c.a11yWarnings ? plural(c.a11yWarnings, 'new accessibility problem') : '',
+    c.errorsWarnings ? plural(c.errorsWarnings, 'new story error') : '',
+  ].filter(Boolean));
+  const warning = warned ? `${warned}.${review}` : undefined;
   const withWarning = (o: Outcome): Outcome => (warning ? { ...o, warning } : o);
   switch (build.status) {
     case 'passed':
       return withWarning({ ok: true, message: 'No visual changes.' });
     case 'approved':
-      return withWarning({ ok: true, message: `All ${changes((c.changed ?? 0) + (c.new ?? 0), c.a11yAccepted ?? 0)} are approved.` });
+      return withWarning({ ok: true, message: `All ${changes((c.changed ?? 0) + (c.new ?? 0), c.a11yAccepted ?? 0, c.errorsAccepted ?? 0)} are approved.` });
     case 'changes':
-      return withWarning({ ok: false, message: `${changes(c.pending ?? 0, c.a11yPending ?? 0)} to review.${review} After you approve them, re-run this job.` });
+      return withWarning({ ok: false, message: `${changes(c.pending ?? 0, c.a11yPending ?? 0, c.errorsPending ?? 0)} to review.${review} After you approve them, re-run this job.` });
     case 'rejected':
-      return withWarning({ ok: false, message: `${changes(c.rejected ?? 0, c.a11yRejected ?? 0)} rejected.${review} Fix the code and push again.` });
+      return withWarning({ ok: false, message: `${changes(c.rejected ?? 0, c.a11yRejected ?? 0, c.errorsRejected ?? 0)} rejected.${review} Fix the code and push again.` });
     case 'failed':
       return { ok: false, message: `Snapwise could not process the build.${review}` };
     default:

@@ -4,9 +4,10 @@ import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { PNG } from 'pngjs';
 import {
   compareImages, fetchStoryIndex, filterStories, shardStories, sha256,
-  type A11yResult, type CaptureManifest, type SnapshotRecord, type StoryEntry, type Viewport,
+  type A11yResult, type CaptureManifest, type SnapshotRecord, type StoryError, type StoryEntry, type Viewport,
 } from '@snapwise/core';
 import { checkAccessibility, checkFailed } from './a11y.ts';
+import { watchErrors } from './errors.ts';
 import { serveStatic } from './serve.ts';
 
 export interface CaptureOptions {
@@ -24,6 +25,8 @@ export interface CaptureOptions {
   cropPadding?: number;
   /** Check each story with axe-core. Default true. */
   a11y?: boolean;
+  /** Report errors while each story loads (uncaught errors, console errors, failed requests). Default true. */
+  errors?: boolean;
   /** Fixed time for Date.now() and new Date() in stories. */
   fixedTime?: string;
   log?: (msg: string) => void;
@@ -241,9 +244,11 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
       const queue = [...stories];
       const worker = async () => {
         const page = await context.newPage();
+        const watcher = watchErrors(page, baseUrl);
         for (let story = queue.shift(); story; story = queue.shift()) {
           try {
             const shoot = async () => {
+              watcher.reset();
               const { png, origin } = await captureStory(page, baseUrl, story, timeoutMs, padding);
               return { ...normalisePng(png), origin };
             };
@@ -258,6 +263,8 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
               }
             }
             const { png, hash, width, height, origin } = shot;
+            // Errors from the load that gave the screenshot.
+            const errors: StoryError[] | undefined = options.errors !== false && !story.tags.includes('snapwise-no-errors') ? watcher.take() : undefined;
             const file = `images/${snapshotKey(story.id, viewport.name)}.png`;
             await writeFile(join(options.outDir, file), png);
             // After the screenshot, so the check cannot change what it shows.
@@ -269,7 +276,7 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
                 return checkFailed(error);
               });
             }
-            snapshots.push({ storyId: story.id, title: story.title, name: story.name, viewport: viewport.name, hash, file, width, height, flaky, ...(a11y ? { a11y } : {}) });
+            snapshots.push({ storyId: story.id, title: story.title, name: story.name, viewport: viewport.name, hash, file, width, height, flaky, ...(a11y ? { a11y } : {}), ...(errors ? { errors } : {}) });
           } catch (err) {
             const error = err instanceof Error ? err.message.split('\n')[0] : String(err);
             failures.push({ storyId: story.id, viewport: viewport.name, error });
@@ -299,6 +306,11 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
     const issues = snapshots.reduce((n, s) => n + (s.a11y?.violations.reduce((m, v) => m + v.nodes.length, 0) ?? 0), 0);
     const withIssues = snapshots.filter((s) => s.a11y?.violations.length).length;
     log(`Accessibility: ${issues} ${issues === 1 ? 'problem' : 'problems'} in ${withIssues} of ${snapshots.length} snapshots`);
+  }
+  if (options.errors !== false) {
+    const errors = snapshots.reduce((n, s) => n + (s.errors?.length ?? 0), 0);
+    const withErrors = snapshots.filter((s) => s.errors?.length).length;
+    log(`Story errors: ${errors} ${errors === 1 ? 'error' : 'errors'} in ${withErrors} of ${snapshots.length} snapshots`);
   }
   return { manifest, failures };
 }

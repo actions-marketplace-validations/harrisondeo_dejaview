@@ -32,6 +32,8 @@ export function BuildCountsText({ build }: { build: BuildSummary }) {
   if (c.removed) parts.push(`${c.removed.toLocaleString()} removed`);
   if (c.a11yPending) parts.push(`${plural(c.a11yPending, 'accessibility problem')} to review`);
   else if (c.a11yWarnings) parts.push(plural(c.a11yWarnings, 'accessibility warning'));
+  if (c.errorsPending) parts.push(`${plural(c.errorsPending, 'story error')} to review`);
+  else if (c.errorsWarnings) parts.push(plural(c.errorsWarnings, 'story error warning'));
   if (!parts.length) parts.push(`${plural(c.snapshots, 'snapshot')}, no changes`);
   return <span className="sw-muted">{parts.join(' · ')}</span>;
 }
