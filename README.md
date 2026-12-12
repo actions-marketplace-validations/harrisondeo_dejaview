@@ -422,17 +422,22 @@ first baseline. Removed stories need no review.
 
 ### The pull request comment
 
-With the GitHub App set up, Snapwise keeps one comment on each pull request
-that has visual changes. It lists the changed stories, each with a link
-straight to it in the review app, and what was decided:
+With the GitHub App set up, Snapwise keeps one short comment on each pull
+request that has visual changes: the result, the counts and a link to the
+review. The changed stories are folded away in a collapsible list, each with
+a link straight to it in the review app.
 
 > ### 🟡 Snapwise: 2 visual changes to review
-> Build #12 · 168 snapshots · 2 changed · [Open the review](#)
+> Build #12 · 2 changed · [Open the review](#)
+>
+> <details><summary>2 changed stories</summary>
 >
 > | Story | Viewport | Change | Status |
 > | --- | --- | --- | --- |
 > | [Pages/Dashboard › Default](#) | 1280x800 | 4.12% | 🟡 To review |
 > | [Components/Button › Primary](#) | 375x667 | 0.85% | ✅ Approved by sam |
+>
+> </details>
 
 The comment is updated, not posted again, when people review and on every
 new build. A pull request without visual changes gets no comment. The

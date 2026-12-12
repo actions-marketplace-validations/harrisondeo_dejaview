@@ -8,7 +8,7 @@ export const MAX_ROWS = 25;
 
 type CommentDiff = Pick<Diff, 'id' | 'title' | 'name' | 'viewport' | 'kind' | 'changedPercent' | 'decision' | 'decidedBy' | 'autoApproved'>;
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /** Text that is safe inside a Markdown table cell and link text. */
 function cell(text: string): string {
@@ -44,16 +44,16 @@ function decision(d: CommentDiff): string {
 const ORDER = { rejected: 0, pending: 1, approved: 2 } as const;
 
 /**
- * The pull request comment for a build: a heading, the counts, and a table of
- * the changed stories with a link to each one in the review app.
+ * The pull request comment for a build: a heading with the result, one line
+ * with the counts and a review link, and the changed stories folded away in a
+ * collapsible section.
  */
 export function commentBodyFor(b: Build, counts: BuildCounts, diffs: CommentDiff[], reviewUrl: string): string {
   const facts = [
-    plural(counts.snapshots, 'snapshot'),
     counts.changed ? `${counts.changed} changed` : '',
     counts.new ? `${counts.new} new` : '',
     counts.removed ? `${counts.removed} removed` : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · ') || plural(counts.snapshots, 'snapshot');
   const lines = [COMMENT_MARKER, `### ${heading(b, counts)}`, '', `Build #${b.number} · ${facts} · [Open the review](${reviewUrl})`];
 
   if (b.status === 'failed') {
@@ -64,15 +64,14 @@ export function commentBodyFor(b: Build, counts: BuildCounts, diffs: CommentDiff
   const sorted = [...diffs].sort((x, y) => ORDER[x.decision] - ORDER[y.decision]
     || x.title.localeCompare(y.title) || x.name.localeCompare(y.name) || x.viewport.localeCompare(y.viewport));
   if (sorted.length) {
-    lines.push('', '| Story | Viewport | Change | Status |', '| --- | --- | --- | --- |');
+    // GitHub needs the blank lines around the table inside <details>.
+    lines.push('', `<details><summary>${plural(sorted.length, 'changed story', 'changed stories')}</summary>`, '',
+      '| Story | Viewport | Change | Status |', '| --- | --- | --- | --- |');
     for (const d of sorted.slice(0, MAX_ROWS)) {
       lines.push(`| [${cell(`${d.title} › ${d.name}`)}](${reviewUrl}?diff=${d.id}) | ${cell(d.viewport)} | ${change(d)} | ${decision(d)} |`);
     }
     if (sorted.length > MAX_ROWS) lines.push('', `…and ${sorted.length - MAX_ROWS} more. [See them all in Snapwise](${reviewUrl}).`);
+    lines.push('', '</details>');
   }
-
-  if (b.status === 'changes') lines.push('', 'Approve or reject the changes in Snapwise, then re-run the visual tests job.');
-  if (b.status === 'rejected') lines.push('', 'Fix the rejected stories and push again, or change the decision in Snapwise.');
-  lines.push('', '<sub>This comment is updated by Snapwise for the newest build of this pull request.</sub>');
   return lines.join('\n');
 }

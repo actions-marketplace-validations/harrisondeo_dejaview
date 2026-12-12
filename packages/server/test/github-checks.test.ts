@@ -183,6 +183,10 @@ describe.skipIf(!enabled)('pull request checks', () => {
       const body = comments[0].body;
       expect(comments[0].issue).toBe(7);
       expect(body).toContain('### 🟡 Snapwise: 2 visual changes to review');
+      expect(body).toContain('· 1 changed · 1 new · [Open the review]');
+      // The stories are folded away, with the blank lines GitHub needs to show the table.
+      expect(body).toContain('<details><summary>2 changed stories</summary>\n\n| Story |');
+      expect(body.trimEnd().endsWith('</details>')).toBe(true);
       expect(body).toMatch(new RegExp(`\\[button › primary\\]\\(https://snapwise\\.example\\.com/builds/${pr.id}\\?diff=[0-9a-f-]+\\) \\| 100x100 \\| [0-9.]+% \\| 🟡 To review`));
       expect(body).toContain('| New story | 🟡 To review |');
       expect(body).not.toContain('button › secondary');
