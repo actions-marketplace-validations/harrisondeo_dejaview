@@ -117,8 +117,10 @@ describe.skipIf(!enabled)('review API', () => {
     const alice = await (await api(await signIn('alice')).get('/projects')).json();
     expect(alice.projects).toHaveLength(1);
     expect(alice.projects[0]).toMatchObject({ name: 'web', permission: 'write', latestBuild: { number: 1, status: 'passed' } });
+    expect(alice.hidden).toBe(0);
     const carol = await (await api(await signIn('carol')).get('/projects')).json();
     expect(carol.projects).toHaveLength(0);
+    expect(carol.hidden).toBe(1);
     expect((await api(await signIn('carol')).get(`/projects/${projectId}/builds`)).status).toBe(404);
   });
 

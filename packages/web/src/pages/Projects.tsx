@@ -6,7 +6,15 @@ import { timeAgo } from '../format.ts';
 import type { Project } from '../types.ts';
 
 export function ProjectsPage() {
-  const res = useApi<{ projects: Project[] }>('/projects');
+  const res = useApi<{ projects: Project[]; hidden?: number }>('/projects');
+  const hidden = res.data?.hidden ?? 0;
+  const hiddenNote = hidden > 0 && (
+    <div className="sw-note" role="status">
+      <strong>{hidden === 1 ? '1 project is hidden.' : `${hidden} projects are hidden.`}</strong>{' '}
+      Snapwise shows a project only when GitHub says you can read its repository.
+      If you expect to see it, check that the Snapwise GitHub App is installed on that repository.
+    </div>
+  );
   return (
     <Shell crumbs={[{ label: 'Projects' }]}>
       <main className="sw-page">
@@ -14,10 +22,15 @@ export function ProjectsPage() {
         {res.error ? <ErrorBox error={res.error} onRetry={res.reload} />
           : !res.data ? <Spinner />
           : !res.data.projects.length ? (
-            <EmptyState title="No projects yet">
-              Create one with <code>snapwise-server create-project</code>, or ask for access to the repository.
-            </EmptyState>
+            <>
+              {hiddenNote}
+              <EmptyState title={hidden ? 'No projects you can see' : 'No projects yet'}>
+                {hidden ? 'See the note above.' : <>Create one with <code>snapwise-server create-project</code>.</>}
+              </EmptyState>
+            </>
           ) : (
+            <>
+            {hiddenNote}
             <div className="sw-cards">
               {res.data.projects.map((p) => (
                 <Link key={p.id} to={`/projects/${p.id}`} className="sw-card">
@@ -37,6 +50,7 @@ export function ProjectsPage() {
                 </Link>
               ))}
             </div>
+            </>
           )}
       </main>
     </Shell>

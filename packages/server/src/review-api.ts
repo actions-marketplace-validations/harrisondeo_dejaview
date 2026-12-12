@@ -136,14 +136,15 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
   api.get('/projects', async (c) => {
     const all = await svc.db.select().from(project).orderBy(project.name);
     const visible = [];
+    let hidden = 0;
     for (const p of all) {
       const permission = await provider.permission(c.get('session'), p);
-      if (permission === 'none') continue;
+      if (permission === 'none') { hidden++; continue; }
       const [latest] = await svc.db.select().from(build).where(eq(build.projectId, p.id)).orderBy(desc(build.number)).limit(1);
       const counts = latest ? (await countsFor(svc, [latest])).get(latest.id)! : null;
       visible.push({ ...projectView(p, permission), latestBuild: latest ? summary(latest, counts!) : null });
     }
-    return c.json({ projects: visible });
+    return c.json({ projects: visible, hidden });
   });
 
   api.get('/projects/:id', async (c) => {

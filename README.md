@@ -253,10 +253,11 @@ repository root. `.env.example` has working values for your own computer.
 | `S3_BUCKET` | With `STORAGE=s3` | `snapwise-screenshots` | The bucket |
 | `AWS_REGION` | With `STORAGE=s3` | `eu-west-2` | The bucket's region. AWS credentials come from the normal AWS sources, for example an IAM role |
 | `S3_ENDPOINT` | No | `http://s3:8333` | Only for an S3-compatible store that is not AWS. Leave empty for AWS |
-| `S3_PUBLIC_ENDPOINT` | No | `https://s3.example.com` | Only when browsers and CI reach the store at a different address than the server does |
+| `STORAGE_LINKS` | No | `proxy` | `direct` (default): browsers and CI use the S3 store's own signed links, so the store must be reachable. `proxy`: they upload and download through Snapwise, so the store can stay private |
+| `S3_PUBLIC_ENDPOINT` | No | `https://s3.example.com` | Only with `STORAGE_LINKS=direct`, when browsers and CI reach the store at a different address than the server does |
 | `S3_CREATE_BUCKET` | No | `true` | Create the bucket during `migrate`. For your own S3 store |
 | `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
-| `SIGNING_SECRET` | With `STORAGE=fs` | A long random string | Signs links to local files |
+| `SIGNING_SECRET` | No | A long random string | Signs Snapwise's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
 
 The `snapwise` command uses:
 
@@ -303,6 +304,7 @@ Useful options for `upload`:
 | --- | --- |
 | `migrate` | Creates or updates the database tables |
 | `create-project <name> [owner/repo] [main branch]` | Creates a project and shows its token one time |
+| `list-projects` | Lists projects with their GitHub repository |
 | `api` | Runs the API and the review app |
 | `worker` | Runs the background worker that compares screenshots |
 | `dev` | Runs the API and the worker in one process. For your own computer |

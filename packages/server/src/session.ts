@@ -150,8 +150,14 @@ export class GitHubAuth implements AuthProvider {
       const body = (await res.json()) as { permissions?: { admin?: boolean; maintain?: boolean; push?: boolean; pull?: boolean } };
       const p = body.permissions ?? {};
       value = p.admin || p.maintain || p.push ? 'write' : p.pull ? 'read' : 'none';
+    } else {
+      // GitHub answers 404 when the user, or the GitHub App, cannot see the repository.
+      console.warn(`[github] ${s.userLogin} cannot see ${proj.repo} (GitHub answered ${res.status}), so project "${proj.name}" is hidden for them. `
+        + `If they should see it: install the Snapwise GitHub App on ${proj.repo}, and check the project's repository name.`);
     }
-    this.cache.set(key, { value, until: Date.now() + (this.options.cacheMs ?? 5 * 60_000) });
+    // Remember "no access" only briefly, so fixing the app installation shows up quickly.
+    const ttl = value === 'none' ? 30_000 : this.options.cacheMs ?? 5 * 60_000;
+    this.cache.set(key, { value, until: Date.now() + ttl });
     return value;
   }
 

@@ -36,7 +36,17 @@ export class ApiError extends Error {
 
 export async function upload(options: UploadOptions): Promise<BuildSummary> {
   const log = options.log ?? (() => undefined);
-  const doFetch = options.fetchFn ?? fetch;
+  const rawFetch = options.fetchFn ?? fetch;
+  /** fetch, but a network failure says which address failed and why. */
+  const doFetch = async (url: string, init: RequestInit, hint = ''): Promise<Response> => {
+    try {
+      return await rawFetch(url, init);
+    } catch (err) {
+      const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+      const reason = cause?.code ?? cause?.message ?? (err as Error).message;
+      throw new Error(`Could not reach ${new URL(url).origin} (${reason}).${hint ? ` ${hint}` : ''}`);
+    }
+  };
   const api = options.apiUrl.replace(/\/+$/, '');
   const shard = options.shard ?? { index: 1, total: 1 };
 
@@ -77,7 +87,9 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
   await Promise.all(Array.from({ length: Math.min(options.concurrency ?? 16, queue.length) }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
       const body = await readFile(join(options.dir, fileByHash.get(item.hash)!));
-      const res = await doFetch(item.url, { method: 'PUT', headers: { 'content-type': 'image/png' }, body });
+      const res = await doFetch(item.url, { method: 'PUT', headers: { 'content-type': 'image/png' }, body },
+        'This is where screenshots are uploaded. It must be reachable from here. '
+        + 'With a self-hosted S3 store, set STORAGE_LINKS=proxy on the server, or make S3_PUBLIC_ENDPOINT reachable.');
       if (!res.ok) throw new ApiError(res.status, `Upload of ${item.hash} failed (${res.status})`);
     }
   }));

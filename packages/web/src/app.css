@@ -94,3 +94,5 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 .sw-menu .who { display: grid; padding: 6px 8px 8px; border-bottom: 1px solid var(--sw-border); margin-bottom: 4px; font-size: 13px; }
 .sw-menu button { width: 100%; text-align: left; border: 0; background: none; padding: 7px 8px; border-radius: var(--sw-radius-sm); cursor: pointer; }
 .sw-menu button:hover { background: var(--sw-surface-2); }
+
+.sw-note { margin-bottom: 16px; padding: 12px 14px; border-radius: var(--sw-radius); background: var(--sw-amber-soft); color: var(--sw-text); border: 1px solid color-mix(in srgb, var(--sw-amber) 30%, transparent); font-size: 13px; }

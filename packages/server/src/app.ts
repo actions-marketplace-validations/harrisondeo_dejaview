@@ -10,7 +10,10 @@ import {
 import type { Project } from './db/schema.ts';
 import { HttpError } from './errors.ts';
 import { createReviewApi, type ReviewApiOptions } from './review-api.ts';
-import { FsStorage } from './storage.ts';
+import { hasLinks } from './storage.ts';
+
+/** Largest screenshot the API accepts through its own links. */
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 type Env = { Variables: { project: Project } };
 
@@ -110,19 +113,22 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
 
   app.route('/api/ci', ci);
 
-  // Local storage: stands in for S3 presigned URLs in development and tests.
-  if (svc.storage instanceof FsStorage) {
+  // Snapwise's own signed links: for local-folder storage and for proxy mode.
+  if (hasLinks(svc.storage)) {
     const storage = svc.storage;
-    const keyFrom = (c: Context) => decodeURIComponent(c.req.path.slice('/api/local-storage/'.length));
-    app.put('/api/local-storage/*', async (c) => {
+    const keyFrom = (c: Context) => decodeURIComponent(c.req.path.slice('/api/storage/'.length));
+    app.put('/api/storage/*', async (c) => {
       const key = keyFrom(c);
-      if (!storage.verify('put', key, c.req.query('exp'), c.req.query('sig'))) throw new HttpError(403, 'Bad or expired signature');
-      await storage.put(key, new Uint8Array(await c.req.arrayBuffer()));
+      if (!storage.links.verify('put', key, c.req.query('exp'), c.req.query('sig'))) throw new HttpError(403, 'Bad or expired signature');
+      if (Number(c.req.header('content-length') ?? 0) > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Image is too large');
+      const body = new Uint8Array(await c.req.arrayBuffer());
+      if (body.byteLength > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Image is too large');
+      await storage.put(key, body, 'image/png');
       return c.body(null, 200);
     });
-    app.get('/api/local-storage/*', async (c) => {
+    app.get('/api/storage/*', async (c) => {
       const key = keyFrom(c);
-      if (!storage.verify('get', key, c.req.query('exp'), c.req.query('sig'))) throw new HttpError(403, 'Bad or expired signature');
+      if (!storage.links.verify('get', key, c.req.query('exp'), c.req.query('sig'))) throw new HttpError(403, 'Bad or expired signature');
       if (!(await storage.exists(key))) throw new HttpError(404, 'Not found');
       return c.body(new Uint8Array(await storage.get(key)), 200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' });
     });

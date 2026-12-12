@@ -5,9 +5,12 @@
 # Set the environment variables below in Portainer ("Environment variables"),
 # or in a .env file next to this file. Guide: docs/self-hosting.md
 #
+# The S3 store is private: only Snapwise talks to it, inside Docker. Browsers
+# and CI upload and download screenshots through Snapwise (STORAGE_LINKS=proxy),
+# so you need one public address: PUBLIC_URL.
+#
 # Required:
-#   PUBLIC_URL            Address people use to open Snapwise, e.g. https://snapwise.example.com
-#   S3_PUBLIC_ENDPOINT    Address browsers and CI use to reach the S3 store, e.g. https://s3.snapwise.example.com
+#   PUBLIC_URL            Address people and CI use to reach Snapwise, e.g. https://snapwise.example.com
 #   POSTGRES_PASSWORD     Long random string
 #   SESSION_SECRET        Long random string
 #   S3_ACCESS_KEY         Key for the S3 store. You choose it. Long random string
@@ -18,7 +21,6 @@
 #   AUTH                  github (default), or dev to sign in without GitHub (testing only)
 #   SNAPWISE_IMAGE        Default ghcr.io/harrisondeo/snapwise:latest
 #   SNAPWISE_PORT         Port for Snapwise on this machine. Default 3000
-#   S3_PORT               Port for the S3 store on this machine. Default 8333
 
 name: snapwise
 
@@ -38,8 +40,8 @@ services:
       timeout: 5s
       retries: 20
 
-  # S3-compatible store for screenshots. Browsers and CI reach it directly
-  # through signed links, so its port must be reachable at S3_PUBLIC_ENDPOINT.
+  # S3-compatible store for screenshots. It has no published port: only the
+  # Snapwise containers can reach it.
   s3:
     image: chrislusf/seaweedfs:4.57
     restart: unless-stopped
@@ -54,8 +56,6 @@ services:
       - |
         printf '{"identities":[{"name":"snapwise","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
         exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024 -volume.max=0
-    ports:
-      - "${S3_PORT:-8333}:8333"
     volumes:
       - objects:/data
 
@@ -76,8 +76,8 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
       S3_ENDPOINT: http://s3:8333
-      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?Set S3_PUBLIC_ENDPOINT}
       S3_CREATE_BUCKET: "true"
+      STORAGE_LINKS: proxy
     depends_on:
       db:
         condition: service_healthy

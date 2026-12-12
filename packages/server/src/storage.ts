@@ -111,13 +111,46 @@ export class S3Storage implements Storage {
 }
 
 /**
- * Stores objects in a local folder. Presigned URLs point at the API's
- * /api/local-storage route and carry an HMAC signature and expiry, like S3's.
+ * Snapwise's own signed links, like S3's presigned URLs: they point at the
+ * API's /api/storage route and carry an expiry and an HMAC signature.
  */
-export class FsStorage implements Storage {
+export class SignedLinks {
+  constructor(private readonly publicUrl: string, private readonly secret: string) {}
+
+  private sign(op: 'get' | 'put', key: string, exp: number): string {
+    return createHmac('sha256', this.secret).update(`${op}\n${key}\n${exp}`).digest('hex');
+  }
+
+  url(op: 'get' | 'put', key: string, expiresInSec: number): string {
+    const exp = Math.floor(Date.now() / 1000) + expiresInSec;
+    return `${this.publicUrl}/api/storage/${key}?op=${op}&exp=${exp}&sig=${this.sign(op, key, exp)}`;
+  }
+
+  verify(op: 'get' | 'put', key: string, exp: string | undefined, sig: string | undefined): boolean {
+    const expNum = Number(exp);
+    if (!sig || !Number.isFinite(expNum) || expNum < Date.now() / 1000) return false;
+    const expected = Buffer.from(this.sign(op, key, expNum));
+    const given = Buffer.from(sig);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  }
+}
+
+/** A store whose links go through the Snapwise API. The app serves /api/storage for it. */
+export interface LinkedStorage extends Storage {
+  readonly links: SignedLinks;
+}
+
+export function hasLinks(storage: Storage): storage is LinkedStorage {
+  return (storage as Partial<LinkedStorage>).links instanceof SignedLinks;
+}
+
+/** Stores objects in a local folder. Links go through the Snapwise API. */
+export class FsStorage implements LinkedStorage {
   private readonly root: string;
-  constructor(dir: string, private readonly publicUrl: string, private readonly secret: string) {
+  readonly links: SignedLinks;
+  constructor(dir: string, publicUrl: string, secret: string) {
     this.root = resolve(dir);
+    this.links = new SignedLinks(publicUrl, secret);
   }
 
   private path(key: string): string {
@@ -144,28 +177,36 @@ export class FsStorage implements Storage {
     await rm(this.path(key), { force: true });
   }
 
-  private sign(op: 'get' | 'put', key: string, exp: number): string {
-    return createHmac('sha256', this.secret).update(`${op}\n${key}\n${exp}`).digest('hex');
-  }
-
-  private url(op: 'get' | 'put', key: string, expiresInSec: number): string {
-    const exp = Math.floor(Date.now() / 1000) + expiresInSec;
-    return `${this.publicUrl}/api/local-storage/${key}?op=${op}&exp=${exp}&sig=${this.sign(op, key, exp)}`;
-  }
-
   async presignPut(key: string, _contentType: string, expiresInSec = 900): Promise<string> {
-    return this.url('put', key, expiresInSec);
+    return this.links.url('put', key, expiresInSec);
   }
 
   async presignGet(key: string, expiresInSec = 3600): Promise<string> {
-    return this.url('get', key, expiresInSec);
+    return this.links.url('get', key, expiresInSec);
+  }
+}
+
+/**
+ * Proxy mode: keeps another store (for example a self-hosted S3 store) private.
+ * Browsers and CI get Snapwise's own signed links, and the API passes the
+ * data to and from the store over the internal network.
+ */
+export class ProxyStorage implements LinkedStorage {
+  readonly links: SignedLinks;
+  constructor(readonly inner: Storage, publicUrl: string, secret: string) {
+    this.links = new SignedLinks(publicUrl, secret);
   }
 
-  verify(op: 'get' | 'put', key: string, exp: string | undefined, sig: string | undefined): boolean {
-    const expNum = Number(exp);
-    if (!sig || !Number.isFinite(expNum) || expNum < Date.now() / 1000) return false;
-    const expected = Buffer.from(this.sign(op, key, expNum));
-    const given = Buffer.from(sig);
-    return expected.length === given.length && timingSafeEqual(expected, given);
+  exists(key: string): Promise<boolean> { return this.inner.exists(key); }
+  get(key: string): Promise<Buffer> { return this.inner.get(key); }
+  put(key: string, body: Uint8Array, contentType: string): Promise<void> { return this.inner.put(key, body, contentType); }
+  delete(key: string): Promise<void> { return this.inner.delete(key); }
+
+  async presignPut(key: string, _contentType: string, expiresInSec = 900): Promise<string> {
+    return this.links.url('put', key, expiresInSec);
+  }
+
+  async presignGet(key: string, expiresInSec = 3600): Promise<string> {
+    return this.links.url('get', key, expiresInSec);
   }
 }

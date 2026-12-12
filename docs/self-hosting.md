@@ -9,18 +9,21 @@ The server pulls the pre-built images from ghcr.io.
 
 | File | Screenshots are stored in |
 | --- | --- |
-| [`deploy/compose.self-hosted-s3.yml`](../deploy/compose.self-hosted-s3.yml) | Your own S3 store (SeaweedFS), in the same stack. Everything stays on your server |
+| [`deploy/compose.self-hosted-s3.yml`](../deploy/compose.self-hosted-s3.yml) | Your own S3 store (SeaweedFS), in the same stack. Everything stays on your server, and the store is private |
 | [`deploy/compose.aws-s3.yml`](../deploy/compose.aws-s3.yml) | An AWS S3 bucket |
 
 Both files start PostgreSQL, the Snapwise API and review app, and the
 background worker. All settings come from environment variables.
+
+With the self-hosted S3 file, the S3 store has no public address. Browsers and
+CI upload and download screenshots through Snapwise, so Snapwise is the only
+address you make public.
 
 ## Before you start
 
 - The images are published. See [Build and publish the images](publishing-images.md).
 - You have a GitHub App for sign-in. See [Create a GitHub App for sign-in](../README.md#3-create-a-github-app-for-sign-in).
 - You know the address people will use, for example `https://snapwise.example.com`.
-- For the self-hosted S3 file: you know the address browsers and CI will use for the S3 store, for example `https://s3.snapwise.example.com`.
 
 ## Deploy with Portainer
 
@@ -48,7 +51,6 @@ The images are private, so Portainer must sign in to pull them.
 | `SESSION_SECRET` | Required | Required | Long random string |
 | `GITHUB_CLIENT_ID` | Required | Required | From your GitHub App |
 | `GITHUB_CLIENT_SECRET` | Required | Required | From your GitHub App |
-| `S3_PUBLIC_ENDPOINT` | Required | — | Address browsers and CI use for the S3 store |
 | `S3_ACCESS_KEY` | Required | — | Key for the S3 store. You choose it. Long random string |
 | `S3_SECRET_KEY` | Required | — | Secret for the S3 store. You choose it. Long random string |
 | `S3_BUCKET` | — | Required | Your bucket name |
@@ -56,7 +58,6 @@ The images are private, so Portainer must sign in to pull them.
 | `AWS_ACCESS_KEY_ID` | — | Required | AWS access key. See [Permissions](../README.md#permissions) |
 | `AWS_SECRET_ACCESS_KEY` | — | Required | AWS secret key |
 | `SNAPWISE_PORT` | Optional | Optional | Port for Snapwise. Default `3000` |
-| `S3_PORT` | Optional | — | Port for the S3 store. Default `8333` |
 | `SNAPWISE_IMAGE` | Optional | Optional | Pin a version, for example `ghcr.io/harrisondeo/snapwise:sha-1a2b3c4` |
 | `AUTH` | Optional | Optional | `github` (default). `dev` signs in without GitHub: only for a quick test on a private network |
 
@@ -88,12 +89,12 @@ Create one project for each Storybook.
 ### 5. Put HTTPS in front
 
 Use your normal reverse proxy (for example Nginx Proxy Manager, Traefik or
-Caddy):
+Caddy). Send your `PUBLIC_URL`, for example `snapwise.example.com`, to port
+`3000` on the server. GitHub Actions must be able to reach this address,
+because CI uploads screenshots to it.
 
-| Address | Send to |
-| --- | --- |
-| `PUBLIC_URL`, for example `snapwise.example.com` | Port `3000` on the server |
-| `S3_PUBLIC_ENDPOINT`, for example `s3.snapwise.example.com` (self-hosted S3 only) | Port `8333` on the server |
+Allow uploads of at least 25 MB in the proxy. In Nginx Proxy Manager, add
+`client_max_body_size 25m;` under **Advanced**.
 
 When `PUBLIC_URL` starts with `https://`, Snapwise marks its sign-in cookies as secure.
 
@@ -244,6 +245,9 @@ docker start snapwise-api-1 snapwise-worker-1
 | `denied` or `unauthorized` when the stack pulls an image | Add ghcr.io to Portainer with a token that has `read:packages`. See [step 1](#1-add-ghcrio-to-portainer) |
 | The stack does not deploy, and names a variable | Add that environment variable to the stack |
 | `migrate` fails with a password error | PostgreSQL keeps the password from the first start. Use the first `POSTGRES_PASSWORD` again, or delete the `snapwise_database` volume (this deletes all data) |
-| Uploads fail, or screenshots do not load | Browsers and CI must reach `S3_PUBLIC_ENDPOINT`. Open it in a browser: you should see an `AccessDenied` message, not a connection error |
+| A project does not show in the review app after you sign in | Snapwise shows a project only when GitHub says you can read its repository. Check that the Snapwise GitHub App is installed on that repository (**GitHub → Settings → Developer settings → GitHub Apps → your app → Install App → Configure**). Run `snapwise-server list-projects` in the `api` container to check the project's repository name. The `api` log says why a project is hidden |
+| Sign-in works, but you use an OAuth App | Use a GitHub App instead. An OAuth App cannot see private repositories, so their projects stay hidden |
+| `Could not reach …` during upload | CI cannot reach that address. With the self-hosted S3 file it must be your `PUBLIC_URL`. Check that it works from outside your network |
+| `413` errors during upload | Your reverse proxy refuses large uploads. Allow at least 25 MB (see [step 5](#5-put-https-in-front)) |
 | Sign-in fails | The GitHub App's callback URL must be `<PUBLIC_URL>/auth/callback` |
 | Every screenshot shows as changed | The screenshots came from a different browser or machine. Always use the `snapwise-cli` image. Then approve the changes one time on `main` |

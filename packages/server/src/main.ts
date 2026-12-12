@@ -4,12 +4,14 @@ import { createProject } from './auth.ts';
 import { processBuildDiffs, type Services } from './builds.ts';
 import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations } from './db/client.ts';
+import { project } from './db/schema.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 import { S3Storage } from './storage.ts';
 
 const usage = `Usage: snapwise-server <command>   (from the repository: npm run server -- <command>)
   migrate                                   run database migrations
   create-project <name> [repo] [branch]     create a project and show its project token
+  list-projects                             list projects with their GitHub repository
   api                                       run the HTTP API
   worker                                    run the diff worker
   dev                                       API and diff worker in one process (development)`;
@@ -21,7 +23,7 @@ const appOptions = (config: Config) => ({
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-  const commands = ['migrate', 'create-project', 'api', 'worker', 'dev'];
+  const commands = ['migrate', 'create-project', 'list-projects', 'api', 'worker', 'dev'];
   if (!command || !commands.includes(command)) {
     console.log(usage);
     process.exitCode = command && !['help', '--help', '-h'].includes(command) ? 1 : 0;
@@ -32,13 +34,23 @@ async function main(): Promise<void> {
   if (command === 'migrate') {
     await runMigrations(config.databaseUrl);
     console.log('Migrations applied');
-    if (config.createBucket && config.storage instanceof S3Storage) {
-      console.log(`S3 bucket ${await config.storage.ensureBucket()}`);
+    if (config.createBucket && config.bucketStorage instanceof S3Storage) {
+      console.log(`S3 bucket ${await config.bucketStorage.ensureBucket()}`);
     }
     return;
   }
 
   const { db, close } = connect(config.databaseUrl);
+
+  if (command === 'list-projects') {
+    const rows = await db.select().from(project).orderBy(project.name);
+    if (!rows.length) console.log('No projects yet. Create one with: snapwise-server create-project <name> <owner/repo> <branch>');
+    for (const p of rows) {
+      console.log(`${p.name}  repo: ${p.repo ?? '(none: nobody can see it with GitHub sign-in)'}  branch: ${p.defaultBranch}`);
+    }
+    await close();
+    return;
+  }
 
   if (command === 'create-project') {
     const [name, repo, branch] = args;
