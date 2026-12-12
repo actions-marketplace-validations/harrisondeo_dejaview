@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, resolve, sep } from 'node:path';
 import {
-  DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client,
+  CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, PutObjectCommand, S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -29,13 +29,52 @@ export interface S3StorageOptions {
   region: string;
   /** Only for S3-compatible stores; leave unset for AWS. */
   endpoint?: string;
+  /**
+   * The address browsers and CI use to reach the store, when it is not the
+   * same as `endpoint`. For example, inside Docker the server uses
+   * http://s3:8333, but browsers use http://localhost:8333. Signed links use it.
+   */
+  publicEndpoint?: string;
   forcePathStyle?: boolean;
 }
 
 export class S3Storage implements Storage {
   private readonly client: S3Client;
+  /** Signs links with the public address, so the signature matches what browsers send. */
+  private readonly signer: S3Client;
   constructor(private readonly options: S3StorageOptions) {
-    this.client = new S3Client({ region: options.region, endpoint: options.endpoint, forcePathStyle: options.forcePathStyle });
+    // Checksums only when required: with the SDK default, signed upload links
+    // carry a checksum of an empty body, and every real upload then fails.
+    const common = {
+      region: options.region,
+      forcePathStyle: options.forcePathStyle,
+      requestChecksumCalculation: 'WHEN_REQUIRED' as const,
+      responseChecksumValidation: 'WHEN_REQUIRED' as const,
+    };
+    this.client = new S3Client({ ...common, endpoint: options.endpoint });
+    this.signer = options.publicEndpoint ? new S3Client({ ...common, endpoint: options.publicEndpoint }) : this.client;
+  }
+
+  /**
+   * Create the bucket if it does not exist. For self-hosted S3 servers. Waits
+   * for the server to start, for up to `waitMs`.
+   */
+  async ensureBucket(waitMs = 60_000): Promise<'exists' | 'created'> {
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      try {
+        await this.client.send(new HeadBucketCommand({ Bucket: this.options.bucket }));
+        return 'exists';
+      } catch (err) {
+        const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+        if (status === 404) {
+          await this.client.send(new CreateBucketCommand({ Bucket: this.options.bucket }));
+          return 'created';
+        }
+        if (Date.now() > deadline) throw err;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
   }
 
   async exists(key: string): Promise<boolean> {
@@ -63,11 +102,11 @@ export class S3Storage implements Storage {
   }
 
   presignPut(key: string, contentType: string, expiresInSec = 900): Promise<string> {
-    return getSignedUrl(this.client, new PutObjectCommand({ Bucket: this.options.bucket, Key: key, ContentType: contentType }), { expiresIn: expiresInSec });
+    return getSignedUrl(this.signer, new PutObjectCommand({ Bucket: this.options.bucket, Key: key, ContentType: contentType }), { expiresIn: expiresInSec });
   }
 
   presignGet(key: string, expiresInSec = 3600): Promise<string> {
-    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.options.bucket, Key: key }), { expiresIn: expiresInSec });
+    return getSignedUrl(this.signer, new GetObjectCommand({ Bucket: this.options.bucket, Key: key }), { expiresIn: expiresInSec });
   }
 }
 

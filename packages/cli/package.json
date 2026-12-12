@@ -10,6 +10,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@snapwise/core": "0.1.0",
+    "@snapwise/theme": "0.1.0",
     "commander": "^15.1.0",
     "playwright-core": "1.63.0"
   }

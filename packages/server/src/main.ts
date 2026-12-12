@@ -5,6 +5,7 @@ import { processBuildDiffs, type Services } from './builds.ts';
 import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations } from './db/client.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
+import { S3Storage } from './storage.ts';
 
 const usage = `Usage: npm run server -- <command>
   migrate                                   run database migrations
@@ -25,6 +26,9 @@ async function main(): Promise<void> {
   if (command === 'migrate') {
     await runMigrations(config.databaseUrl);
     console.log('Migrations applied');
+    if (config.createBucket && config.storage instanceof S3Storage) {
+      console.log(`S3 bucket ${await config.storage.ensureBucket()}`);
+    }
     return;
   }
 

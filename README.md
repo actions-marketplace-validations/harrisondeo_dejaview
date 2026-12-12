@@ -28,7 +28,8 @@ This is a proof of concept.
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
 | Pass or fail check on GitHub pull requests | Not built yet (next step) |
 | GitHub Action for CI | Not built yet (next step) |
-| Docker image and Docker Compose setup | Works. See [Self-host with Docker](docs/self-hosting.md) |
+| Docker images and Docker Compose setup | Works. See [Self-host with Docker](docs/self-hosting.md) |
+| Your own S3 store (SeaweedFS) instead of AWS | Works, in the Docker Compose setup |
 
 ## How it works
 
@@ -127,10 +128,12 @@ lets you sign in without GitHub.
 
 There are two ways:
 
-- **All on one machine, with Docker.** No S3 and no cloud services. Follow
+- **With Docker (recommended).** Pre-built images and one Docker Compose
+  file. Use AWS S3, or run your own S3 store in the same setup. Follow
   [Self-host Snapwise with Docker](docs/self-hosting.md). You still need the
   GitHub App from step 3 below for sign-in.
-- **With S3 and a database you already have.** Follow the steps below.
+- **Without Docker.** Run the server with Node.js, with S3 and a database you
+  already have. Follow the steps below.
 
 ### 1. Create the S3 bucket
 
@@ -180,12 +183,18 @@ Store the token as a secret in CI, for example `SNAPWISE_TOKEN`.
 
 ### 6. Run Snapwise in CI
 
-The GitHub Action is not built yet. A CI job needs these steps:
+Use the `snapwise-cli` Docker image. It has the `snapwise` command and the
+right Chromium, so every screenshot is drawn the same way. A CI job needs
+these steps:
 
 1. Check out the code with full history (`fetch-depth: 0`), so Snapwise can find the baseline.
 2. Build Storybook.
-3. In the Playwright Docker image, run `snapwise capture`.
-4. Run `snapwise upload` with `SNAPWISE_API_URL` and `SNAPWISE_TOKEN` set.
+3. Run `snapwise capture` in the `snapwise-cli` image.
+4. Run `snapwise upload` in the same image, with `SNAPWISE_API_URL` and `SNAPWISE_TOKEN` set.
+
+There is a complete GitHub Actions example in
+[Self-host Snapwise with Docker](docs/self-hosting.md#ci-example). A
+ready-made GitHub Action is planned.
 
 ## Permissions
 
@@ -241,7 +250,9 @@ repository root. `.env.example` has working values for your own computer.
 | `STORAGE` | No | `s3` | `s3` (default) or `fs` (a local folder) |
 | `S3_BUCKET` | With `STORAGE=s3` | `snapwise-screenshots` | The bucket |
 | `AWS_REGION` | With `STORAGE=s3` | `eu-west-2` | The bucket's region. AWS credentials come from the normal AWS sources, for example an IAM role |
-| `S3_ENDPOINT` | No | `http://minio:9000` | Only for S3-compatible storage that is not AWS |
+| `S3_ENDPOINT` | No | `http://s3:8333` | Only for an S3-compatible store that is not AWS. Leave empty for AWS |
+| `S3_PUBLIC_ENDPOINT` | No | `https://s3.example.com` | Only when browsers and CI reach the store at a different address than the server does |
+| `S3_CREATE_BUCKET` | No | `true` | Create the bucket during `migrate`. For your own S3 store |
 | `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
 | `SIGNING_SECRET` | With `STORAGE=fs` | A long random string | Signs links to local files |
 
@@ -361,7 +372,10 @@ first baseline. Removed stories need no review.
 | `packages/theme` | Colours, styles and icons shared by the report and the review app |
 | `examples/storybook` | An example Storybook with components and full pages |
 | `scripts/demo.sh` | The demo script |
-| `Dockerfile`, `deploy/` | The Docker image and the Docker Compose setup |
+| `Dockerfile` | The server image |
+| `cli.Dockerfile` | The `snapwise-cli` image, for CI |
+| `deploy/` | The Docker Compose setup |
+| `scripts/publish-images.sh` | Builds the images and publishes them to ghcr.io |
 | `docs/` | More guides, for example [self-hosting](docs/self-hosting.md) |
 
 ## Development
