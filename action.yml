@@ -12,8 +12,11 @@ inputs:
     description: Address of your Snapwise server, for example https://snapwise.example.com
     required: true
   token:
-    description: The project token from `snapwise-server create-project`. Keep it in a secret.
-    required: true
+    description: >
+      Optional. Leave it out to sign in with GitHub's ID token: add `id-token: write`
+      to the workflow's permissions. Or a project token, kept in a secret.
+    default: ""
+
   storybook-dir:
     description: Folder with the built Storybook, relative to working-directory.
     default: storybook-static

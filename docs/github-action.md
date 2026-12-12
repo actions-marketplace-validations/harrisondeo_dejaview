@@ -11,12 +11,14 @@ Back to the [README](../README.md).
 
 1. A running Snapwise server that GitHub Actions can reach. See
    [Deploy Snapwise](self-hosting.md).
-2. A project for the repository, and its project token:
-   `snapwise-server create-project <name> <owner/repo> main`.
-3. In the repository, under **Settings → Secrets and variables → Actions**:
-   - the secret `SNAPWISE_TOKEN`: the project token;
-   - the variable `SNAPWISE_API_URL`: the server's address, for example
-     `https://snapwise.example.com`.
+2. A project for the repository: in Snapwise, click **Add a project**.
+3. In the repository, under **Settings → Secrets and variables → Actions → Variables**,
+   the variable `SNAPWISE_API_URL`: the server's address, the same as its
+   `PUBLIC_URL`, for example `https://snapwise.example.com`.
+
+   No secret is needed. The workflow's `id-token: write` permission lets
+   GitHub prove to Snapwise which repository the job runs in. Snapwise then
+   gives the job an upload token for that repository's project, valid for 2 hours.
 4. Access to the private parts. While the Snapwise repository and images are
    private:
    - **The action:** in the Snapwise repository, open
@@ -44,6 +46,7 @@ on:
 permissions:
   contents: read
   packages: read         # to pull the CLI image from ghcr.io
+  id-token: write        # to sign in to Snapwise without a stored token
 
 concurrency:
   group: snapwise-${{ github.ref }}
@@ -66,7 +69,6 @@ jobs:
       - uses: harrisondeo/snapwise@main
         with:
           api-url: ${{ vars.SNAPWISE_API_URL }}
-          token: ${{ secrets.SNAPWISE_TOKEN }}
           viewports: 375x667,1280x800
 ```
 
@@ -91,7 +93,7 @@ up on the server, the pull request also gets a
 | Input | Default | What it does |
 | --- | --- | --- |
 | `api-url` | — (required) | Address of your Snapwise server |
-| `token` | — (required) | The project token. Keep it in a secret |
+| `token` | empty | Leave it empty to sign in with GitHub's ID token (needs `id-token: write`). Or a project token from `snapwise-server create-project`, kept in a secret |
 | `storybook-dir` | `storybook-static` | Folder with the built Storybook, relative to `working-directory` |
 | `working-directory` | `.` | Folder to run in. For a Storybook in a subfolder of a monorepo |
 | `viewports` | `1280x800` | Screen sizes, comma-separated `WIDTHxHEIGHT` |
@@ -129,7 +131,6 @@ jobs:
       - uses: harrisondeo/snapwise@main
         with:
           api-url: ${{ vars.SNAPWISE_API_URL }}
-          token: ${{ secrets.SNAPWISE_TOKEN }}
           shard: ${{ matrix.shard }}/4
 ```
 
@@ -137,6 +138,10 @@ jobs:
 
 | Problem | What to do |
 | --- | --- |
+| `Add 'id-token: write' to the workflow's permissions` | Add `id-token: write` under `permissions`. Pull requests from forks get no ID token: use a project token there, or skip them |
+| `No Snapwise project is linked to owner/name` | Add the repository in Snapwise: **Add a project** |
+| `The ID token is for "…", but this server is …` | Set `api-url` to the server's `PUBLIC_URL`, exactly |
+| `… is not the repository this project was made for` | The repository was deleted and made again with the same name. Remove the project and add it again |
 | `No built Storybook in …` | Build Storybook in an earlier step, or set `storybook-dir` and `working-directory` |
 | `Could not sign in to ghcr.io` or `denied` when pulling the image | Add `packages: read` to the workflow's `permissions`, and give the repository access to the `snapwise-cli` package (see [Before you start](#before-you-start)) |
 | `Unable to resolve action harrisondeo/snapwise` | The Snapwise repository is private. Allow access in its **Settings → Actions → General → Access** |

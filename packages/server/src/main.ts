@@ -1,5 +1,5 @@
 import { serve } from '@hono/node-server';
-import { createApp } from './app.ts';
+import { createApp, type AppOptions } from './app.ts';
 import { createProject } from './auth.ts';
 import { processBuildDiffs, type Services } from './builds.ts';
 import { cleanup, scheduleCleanup } from './cleanup.ts';
@@ -7,6 +7,7 @@ import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations, type Db } from './db/client.ts';
 import { GitHubChecks } from './github-checks.ts';
 import { project } from './db/schema.ts';
+import { GitHubOidcVerifier } from './oidc.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 import { S3Storage } from './storage.ts';
 
@@ -19,19 +20,26 @@ const usage = `Usage: snapwise-server <command>   (from the repository: npm run 
   cleanup [--dry-run]                       remove builds older than RETENTION_DAYS and unused screenshots now
   dev                                       API and diff worker in one process (development)`;
 
+/** The GitHub App, when it is configured: checks, comments and its install link. */
+const githubApp = (db: Db, config: Config) =>
+  config.githubApp ? new GitHubChecks(db, { ...config.githubApp, publicUrl: config.publicUrl, comments: config.prComments }) : null;
+
 /** Post "Snapwise" checks on pull requests when the GitHub App is configured. */
-function statusListener(db: Db, config: Config): Services['onStatus'] {
-  if (!config.githubApp) {
+function statusListener(checks: GitHubChecks | null): Services['onStatus'] {
+  if (!checks) {
     console.log('Pull request checks are off: set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to turn them on.');
     return undefined;
   }
-  const checks = new GitHubChecks(db, { ...config.githubApp, publicUrl: config.publicUrl, comments: config.prComments });
   return (b, counts) => checks.sync(b, counts);
 }
 
-const appOptions = (config: Config) => ({
-  review: { auth: config.auth, cipher: config.cipher, publicUrl: config.publicUrl },
+const appOptions = (config: Config, checks: GitHubChecks | null): AppOptions => ({
+  review: {
+    auth: config.auth, cipher: config.cipher, publicUrl: config.publicUrl,
+    installUrl: checks ? () => checks.installUrl() : undefined,
+  },
   webDir: config.webDir,
+  oidc: { verifier: new GitHubOidcVerifier({ audience: config.publicUrl }), secret: config.ciSecret, publicUrl: config.publicUrl },
 });
 
 async function main(): Promise<void> {
@@ -90,13 +98,14 @@ async function main(): Promise<void> {
   if (command === 'api' || command === 'worker') {
     const queue = new PgBossQueue(config.databaseUrl);
     await queue.start();
-    const svc: Services = { db, storage: config.storage, queue, onStatus: statusListener(db, config) };
+    const checks = githubApp(db, config);
+    const svc: Services = { db, storage: config.storage, queue, onStatus: statusListener(checks) };
     if (command === 'worker') {
       await queue.work((buildId) => processBuildDiffs(svc, buildId));
       scheduleCleanup(svc, config.retentionDays);
       console.log('Diff worker running');
     } else {
-      serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });
+      serve({ fetch: createApp(svc, appOptions(config, checks)).fetch, port: config.port });
       console.log(`API listening on ${config.publicUrl}`);
     }
     const shutdown = async () => { await queue.stop(); await close(); process.exit(0); };
@@ -107,10 +116,11 @@ async function main(): Promise<void> {
 
   if (command === 'dev') {
     await runMigrations(config.databaseUrl);
-    const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined }, onStatus: statusListener(db, config) };
+    const checks = githubApp(db, config);
+    const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined }, onStatus: statusListener(checks) };
     const queue = new InlineQueue((buildId) => processBuildDiffs(svc, buildId));
     svc.queue = queue;
-    serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });
+    serve({ fetch: createApp(svc, appOptions(config, checks)).fetch, port: config.port });
     scheduleCleanup(svc, config.retentionDays);
     console.log(`Dev API + worker listening on ${config.publicUrl} (auth: ${config.auth.kind})`);
     return;

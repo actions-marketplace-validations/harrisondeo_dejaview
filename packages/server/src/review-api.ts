@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, lt } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { createProject, projectsForRepo } from './auth.ts';
 import { buildCounts, reviewDiffs, type BuildCounts, type Services } from './builds.ts';
 import { build, diff, project, snapshot, type Build, type Project, type Session } from './db/schema.ts';
 import { HttpError } from './errors.ts';
@@ -15,6 +16,8 @@ export interface ReviewApiOptions {
   publicUrl: string;
   /** Set Secure on cookies (true when PUBLIC_URL is https). */
   secureCookies?: boolean;
+  /** Where to install the GitHub App, for the "New project" page. */
+  installUrl?: () => Promise<string | null>;
 }
 
 type Env = { Variables: { session: Session } };
@@ -61,6 +64,12 @@ const summary = (b: Build, counts: BuildCounts): BuildSummary => ({
 
 const projectView = (p: Project, permission: Permission) => ({
   id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission,
+});
+
+const newProjectBody = z.object({
+  repo: z.string().trim().regex(/^[\w.-]+\/[\w.-]+$/, 'must be owner/name'),
+  /** Only used with dev sign-in. With GitHub, the branch comes from GitHub. */
+  defaultBranch: z.string().trim().min(1).max(250).optional(),
 });
 
 const reviewBody = z.object({
@@ -145,6 +154,38 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
       visible.push({ ...projectView(p, permission), latestBuild: latest ? summary(latest, counts!) : null });
     }
     return c.json({ projects: visible, hidden });
+  });
+
+  // Adding a project: pick a repository where the GitHub App is installed.
+  api.get('/github/repos', async (c) => {
+    if (!provider.repos) return c.json({ mode: 'manual' as const });
+    const [repos, installUrl, projects] = await Promise.all([
+      provider.repos(c.get('session')),
+      options.installUrl?.() ?? null,
+      svc.db.select({ id: project.id, repo: project.repo }).from(project),
+    ]);
+    const byRepo = new Map(projects.filter((p) => p.repo).map((p) => [p.repo!.toLowerCase(), p.id]));
+    return c.json({
+      mode: 'github' as const,
+      installUrl,
+      repos: repos.map((r) => ({ ...r, projectId: byRepo.get(r.fullName.toLowerCase()) ?? null })),
+    });
+  });
+
+  api.post('/projects', async (c) => {
+    const input = newProjectBody.parse(await c.req.json().catch(() => ({})));
+    let details = { repo: input.repo, defaultBranch: input.defaultBranch ?? 'main', githubRepoId: null as number | null };
+    if (provider.repoForNewProject) {
+      const r = await provider.repoForNewProject(c.get('session'), input.repo);
+      details = { repo: r.fullName, defaultBranch: r.defaultBranch, githubRepoId: r.id };
+    }
+    const [existing] = await projectsForRepo(svc.db, details.repo);
+    if (existing) throw new HttpError(409, `${details.repo} already has a Snapwise project.`, { projectId: existing.id });
+    const [sameName] = await svc.db.select({ id: project.id }).from(project).where(eq(project.name, details.repo));
+    if (sameName) throw new HttpError(409, `A project called ${details.repo} already exists.`, { projectId: sameName.id });
+    const { project: p, token } = await createProject(svc.db, { name: details.repo, ...details });
+    console.log(`[projects] ${c.get('session').userLogin} added ${p.repo} (default branch ${p.defaultBranch})`);
+    return c.json({ project: projectView(p, 'write'), token }, 201);
   });
 
   api.get('/projects/:id', async (c) => {

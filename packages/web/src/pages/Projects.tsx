@@ -18,14 +18,17 @@ export function ProjectsPage() {
   return (
     <Shell crumbs={[{ label: 'Projects' }]}>
       <main className="sw-page">
-        <h1 className="sw-title">Projects</h1>
+        <div className="sw-title-row">
+          <h1 className="sw-title">Projects</h1>
+          <Link className="sw-button primary sw-push" to="/projects/new">Add a project</Link>
+        </div>
         {res.error ? <ErrorBox error={res.error} onRetry={res.reload} />
           : !res.data ? <Spinner />
           : !res.data.projects.length ? (
             <>
               {hiddenNote}
               <EmptyState title={hidden ? 'No projects you can see' : 'No projects yet'}>
-                {hidden ? 'See the note above.' : <>Create one with <code>snapwise-server create-project</code>.</>}
+                {hidden ? 'See the note above.' : <><Link to="/projects/new">Add a project</Link> from a GitHub repository.</>}
               </EmptyState>
             </>
           ) : (

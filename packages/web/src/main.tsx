@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import '@snapwise/theme/theme.css';
 import './app.css';
 import { BuildsPage } from './pages/Builds.tsx';
+import { NewProjectPage } from './pages/NewProject.tsx';
 import { ProjectsPage } from './pages/Projects.tsx';
 import { ReviewPage } from './pages/Review.tsx';
 import { EmptyState } from './components/ui.tsx';
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<ProjectsPage />} />
+        <Route path="/projects/new" element={<NewProjectPage />} />
         <Route path="/projects/:id" element={<BuildsPage />} />
         <Route path="/builds/:id" element={<ReviewPage />} />
         <Route path="*" element={<NotFound />} />

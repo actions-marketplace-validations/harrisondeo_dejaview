@@ -3,12 +3,14 @@ import { join } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { z, ZodError } from 'zod';
-import { projectForToken } from './auth.ts';
+import { eq } from 'drizzle-orm';
+import { projectForGitHubClaims, projectForToken } from './auth.ts';
 import {
   addSnapshots, buildCounts, completeShard, createBuild, getBuild, missingImages, type Services,
 } from './builds.ts';
-import type { Project } from './db/schema.ts';
+import { project, type Project } from './db/schema.ts';
 import { HttpError } from './errors.ts';
+import { CI_TOKEN_SECONDS, isCiToken, signCiToken, verifyCiToken, type GitHubOidcVerifier } from './oidc.ts';
 import { createReviewApi, type ReviewApiOptions } from './review-api.ts';
 import { hasLinks } from './storage.ts';
 
@@ -58,6 +60,14 @@ export interface AppOptions {
   review?: ReviewApiOptions;
   /** Built review app (packages/web/dist) to serve at /. */
   webDir?: string;
+  /** Token-free uploads from GitHub Actions. Off when not given. */
+  oidc?: {
+    verifier: GitHubOidcVerifier;
+    /** Signs the short-lived upload tokens. */
+    secret: string;
+    /** Snapwise's public address, for messages. */
+    publicUrl: string;
+  };
 }
 
 export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
@@ -72,11 +82,32 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
 
   app.get('/health', (c) => c.json({ ok: true }));
 
-  // CI routes: authenticated with the project's token.
+  // GitHub Actions trades its ID token for a short-lived upload token, so
+  // workflows need no stored secret. Registered before the CI routes, which
+  // need a token.
+  const oidc = options.oidc;
+  app.post('/api/ci/oidc', async (c) => {
+    if (!oidc) throw new HttpError(404, 'Token-free uploads are off on this server. Use a project token.');
+    const { token } = await body(c, z.object({ token: z.string().min(1).max(10_000) }));
+    const claims = await oidc.verifier.verify(token);
+    const proj = await projectForGitHubClaims(svc.db, claims, `${oidc.publicUrl}/projects/new`);
+    const exp = Math.floor(Date.now() / 1000) + CI_TOKEN_SECONDS;
+    const ciToken = signCiToken(oidc.secret, { p: proj.id, exp, sub: claims.sub });
+    return c.json({ token: ciToken, expiresAt: new Date(exp * 1000).toISOString(), project: { id: proj.id, name: proj.name } });
+  });
+
+  // CI routes: authenticated with the project's token, or an upload token from /api/ci/oidc.
   const ci = new Hono<Env>();
   ci.use('*', async (c, next) => {
     const token = c.req.header('authorization')?.replace(/^Bearer\s+/i, '');
-    const proj = token ? await projectForToken(svc.db, token) : null;
+    let proj: Project | null = null;
+    if (token && isCiToken(token)) {
+      const payload = oidc ? verifyCiToken(oidc.secret, token) : null;
+      if (!payload) throw new HttpError(401, 'The upload token is invalid or has expired. Run the job again.');
+      [proj = null] = await svc.db.select().from(project).where(eq(project.id, payload.p));
+    } else if (token) {
+      proj = await projectForToken(svc.db, token);
+    }
     if (!proj) throw new HttpError(401, 'Missing or invalid project token');
     c.set('project', proj);
     await next();

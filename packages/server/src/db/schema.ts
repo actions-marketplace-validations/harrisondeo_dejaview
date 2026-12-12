@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
 export const buildStatus = pgEnum('build_status', [
@@ -25,6 +25,8 @@ export const project = pgTable('project', {
   threshold: real('threshold').notNull().default(0.1),
   minChangedPercent: real('min_changed_percent').notNull().default(0),
   githubInstallationId: integer('github_installation_id'),
+  /** GitHub's id for the repository. Guards token-free CI uploads if the name is reused. */
+  githubRepoId: bigint('github_repo_id', { mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

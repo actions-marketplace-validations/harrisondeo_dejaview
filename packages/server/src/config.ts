@@ -21,6 +21,8 @@ export interface Config {
   prComments: boolean;
   /** Days to keep builds and their screenshots. 0 keeps everything. */
   retentionDays: number;
+  /** Signs short-lived upload tokens for GitHub Actions (from SESSION_SECRET). */
+  ciSecret: string;
 }
 
 
@@ -90,5 +92,5 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const retentionDays = Number(env.RETENTION_DAYS ?? 30);
   if (!Number.isInteger(retentionDays) || retentionDays < 0) throw new Error('RETENTION_DAYS must be a whole number of days (0 keeps everything)');
   const prComments = (env.PR_COMMENTS ?? 'true') !== 'false';
-  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays };
+  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: required('SESSION_SECRET') };
 }

@@ -76,19 +76,19 @@ In **Stacks → snapwise**, you should see:
 
 Open your `PUBLIC_URL` in a browser.
 
-### 4. Create a project
+### 4. Add a project
 
-Create one project for each Storybook.
+Add one project for each Storybook.
 
-1. Open **Containers → snapwise-api-1 → Console**. Click **Connect**.
-2. Run:
+1. Open your `PUBLIC_URL`, sign in, and click **Add a project**.
+2. Click **Install or configure the app**, and choose the repositories on GitHub.
+3. Click **Add** next to the repository. Only admins of a repository can add it.
+4. Copy the workflow that Snapwise shows into the repository. It needs no
+   secret. See [The Snapwise GitHub Action](github-action.md).
 
-   ```
-   snapwise-server create-project web-app my-org/web-app main
-   ```
-
-   The arguments are: project name, GitHub repository (`owner/name`), main branch.
-3. Copy the **project token**. It is shown one time. CI uses it to upload screenshots.
+For CI that is not GitHub Actions, the page also shows a **project token**,
+one time. Or open **Containers → snapwise-api-1 → Console** and run
+`snapwise-server create-project web-app my-org/web-app main`.
 
 ### 5. Put HTTPS in front
 
@@ -111,6 +111,8 @@ are reviewed.
 1. Your GitHub App needs the permissions **Checks: Read and write** and
    **Pull requests: Read and write** (for the [summary comment](../README.md#the-pull-request-comment)), and a
    private key. See [Create a GitHub App](../README.md#3-create-a-github-app-for-sign-in-and-checks).
+   Set its **Setup URL** to `<PUBLIC_URL>/projects/new`, so GitHub sends people
+   back to Snapwise after they install the app.
 2. Encode the private key as one line of base64, so it fits in a Portainer variable:
 
    ```bash

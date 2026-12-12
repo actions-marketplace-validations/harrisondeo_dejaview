@@ -91,6 +91,7 @@ export class GitHubChecks {
   /** Repositories where the app may not comment, so the hint is logged once. */
   private readonly noCommentAccess = new Set<string>();
 
+  private appUrl: string | undefined;
   constructor(private readonly db: Db, private readonly options: GitHubChecksOptions) {
     this.key = readKey(options.privateKey);
     this.api = (options.apiUrl ?? 'https://api.github.com').replace(/\/+$/, '');
@@ -143,6 +144,19 @@ export class GitHubChecks {
     const body = (await res.json()) as { token: string; expires_at: string };
     this.tokens.set(installation, { token: body.token, until: new Date(body.expires_at).getTime() - 5 * 60_000 });
     return body.token;
+  }
+
+  /** Where people install the GitHub App, from GitHub's own record of it. Null if GitHub cannot be reached. */
+  async installUrl(): Promise<string | null> {
+    if (this.appUrl === undefined) {
+      const res = await this.github('/app', { token: this.appJwt() }).catch(() => null);
+      if (!res?.ok) {
+        this.log(`[github] Could not read the GitHub App (GitHub answered ${res?.status ?? 'nothing'}). Check GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY.`);
+        return null;
+      }
+      this.appUrl = ((await res.json()) as { html_url: string }).html_url;
+    }
+    return `${this.appUrl}/installations/new`;
   }
 
   /** Create or update the build's check run. Never throws. */

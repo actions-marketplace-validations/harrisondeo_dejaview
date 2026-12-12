@@ -21,7 +21,36 @@ export interface AuthProvider {
   /** Turn the callback's code into a user. */
   handleCallback(code: string, callbackUrl: string): Promise<GitHubUser>;
   permission(s: Session, proj: Project): Promise<Permission>;
+  /** Repositories where the GitHub App is installed that the person can see. GitHub sign-in only. */
+  repos?(s: Session): Promise<RepoChoice[]>;
+  /** A repository's details, if the person may add it as a project (they must be an admin). GitHub sign-in only. */
+  repoForNewProject?(s: Session, repo: string): Promise<RepoChoice>;
 }
+
+export interface RepoChoice {
+  /** "owner/name" */
+  fullName: string;
+  id: number;
+  defaultBranch: string;
+  private: boolean;
+  /** Only admins of a repository can add it as a project. */
+  admin: boolean;
+}
+
+interface GitHubRepo {
+  id: number;
+  full_name: string;
+  default_branch: string;
+  private: boolean;
+  permissions?: { admin?: boolean };
+}
+
+const repoChoice = (r: GitHubRepo): RepoChoice => ({
+  fullName: r.full_name, id: r.id, defaultBranch: r.default_branch, private: r.private, admin: !!r.permissions?.admin,
+});
+
+/** Pages GitHub lists to at most; 100 items each. */
+const MAX_PAGES = 10;
 
 const SESSION_DAYS = 14;
 
@@ -159,6 +188,47 @@ export class GitHubAuth implements AuthProvider {
     const ttl = value === 'none' ? 30_000 : this.options.cacheMs ?? 5 * 60_000;
     this.cache.set(key, { value, until: Date.now() + ttl });
     return value;
+  }
+
+  private userToken(s: Session): string {
+    const token = s.githubToken ? this.options.cipher.decrypt(s.githubToken) : null;
+    if (!token) throw new HttpError(401, 'Sign in with GitHub again.');
+    return token;
+  }
+
+  private async get<T>(path: string, token: string): Promise<T> {
+    const res = await this.fetchFn(`${this.api}${path}`, { headers: this.headers(token) });
+    if (res.status === 401) throw new HttpError(401, 'Your GitHub sign-in has expired. Sign in again.');
+    if (!res.ok) throw new HttpError(502, `GitHub answered ${res.status} for ${path.split('?')[0]}`);
+    return (await res.json()) as T;
+  }
+
+  async repos(s: Session): Promise<RepoChoice[]> {
+    const token = this.userToken(s);
+    const out = new Map<string, RepoChoice>();
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const { installations } = await this.get<{ installations: { id: number }[] }>(`/user/installations?per_page=100&page=${page}`, token);
+      for (const inst of installations) {
+        for (let rp = 1; rp <= MAX_PAGES; rp++) {
+          const { repositories } = await this.get<{ repositories: GitHubRepo[] }>(`/user/installations/${inst.id}/repositories?per_page=100&page=${rp}`, token);
+          for (const r of repositories) out.set(r.full_name.toLowerCase(), repoChoice(r));
+          if (repositories.length < 100) break;
+        }
+      }
+      if (installations.length < 100) break;
+    }
+    return [...out.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+
+  async repoForNewProject(s: Session, repo: string): Promise<RepoChoice> {
+    const token = this.userToken(s);
+    const res = await this.fetchFn(`${this.api}/repos/${repo}`, { headers: this.headers(token) });
+    if (res.status === 401) throw new HttpError(401, 'Your GitHub sign-in has expired. Sign in again.');
+    if (res.status === 404) throw new HttpError(404, `GitHub cannot find ${repo}, or the Snapwise GitHub App is not installed on it.`);
+    if (!res.ok) throw new HttpError(502, `GitHub answered ${res.status} for ${repo}`);
+    const choice = repoChoice((await res.json()) as GitHubRepo);
+    if (!choice.admin) throw new HttpError(403, `Only admins of ${choice.fullName} can add it to Snapwise.`);
+    return choice;
   }
 
   private headers(token: string): Record<string, string> {

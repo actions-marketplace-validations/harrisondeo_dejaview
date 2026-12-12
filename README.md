@@ -153,6 +153,8 @@ own tables, and a schema called `pgboss` for its job queue.
 
 1. In GitHub, go to your organisation's **Settings → Developer settings → GitHub Apps → New GitHub App**.
 2. Set **Callback URL** to `https://<your Snapwise address>/auth/callback`.
+   Set **Setup URL** to `https://<your Snapwise address>/projects/new`, and tick
+   **Redirect on update**, so GitHub sends people back to Snapwise after they install the app.
 3. Under **Repository permissions**, set:
    - **Metadata: Read-only** (for sign-in),
    - **Checks: Read and write** (for the "Snapwise" check on pull requests),
@@ -210,21 +212,33 @@ npm run server -- worker   # compares screenshots in the background
 The server must have a public HTTPS address so GitHub can send people back
 after sign-in.
 
-### 5. Create a project for each Storybook
+### 5. Add a project for each Storybook
+
+1. Open Snapwise and click **Add a project**.
+2. Click **Install or configure the app**, and choose the repositories on GitHub.
+   GitHub sends you back to Snapwise.
+3. Click **Add** next to the repository. Snapwise takes the name and the
+   default branch from GitHub. Only admins of a repository can add it.
+4. Copy the workflow that Snapwise shows into the repository (next step).
+
+Without the web app, use the command instead. It shows a project token one time:
 
 ```bash
 npm run server -- create-project web-app my-org/web-app main
 ```
 
-The arguments are: project name, GitHub repository (`owner/name`), main branch.
-Store the token as a secret in CI, for example `SNAPWISE_TOKEN`.
-
 ### 6. Run Snapwise in CI
 
 On GitHub, use the Snapwise GitHub Action after the step that builds
-Storybook:
+Storybook. It needs no secret: with `id-token: write`, GitHub proves to
+Snapwise which repository the job runs in.
 
 ```yaml
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+# ...
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -232,7 +246,6 @@ Storybook:
       - uses: harrisondeo/snapwise@main
         with:
           api-url: ${{ vars.SNAPWISE_API_URL }}
-          token: ${{ secrets.SNAPWISE_TOKEN }}
           viewports: 375x667,1280x800
 ```
 
@@ -248,7 +261,8 @@ In other CI systems, run the `snapwise-cli` Docker image yourself: see
 | --- | --- | --- |
 | Snapwise server → S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket | Store and read screenshots. Make signed links |
 | Snapwise server → PostgreSQL | Owner of its own database | Create tables and the job queue |
-| CI job | The project token only | Uploads go through signed links. CI never gets AWS keys |
+| CI job on GitHub Actions | `id-token: write` in the workflow | GitHub proves which repository the job runs in. Snapwise gives it an upload token for that repository's project, valid for 2 hours |
+| Other CI | The project token only | Uploads go through signed links. CI never gets AWS keys |
 | GitHub App | Repository permissions **Metadata: Read-only**, **Checks: Read and write**, **Pull requests: Read and write** | Sign-in and each person's access to the repository. The check and the summary comment on pull requests |
 | A person who **views** builds | **Read** access to the GitHub repository | Snapwise copies access from GitHub |
 | A person who **approves** changes | **Write** access to the GitHub repository | Snapwise copies access from GitHub |
@@ -276,6 +290,9 @@ The S3 permissions as an IAM policy:
 Security notes:
 
 - Snapwise stores only a hash of each project token, so the token cannot be read back.
+- Token-free uploads check GitHub's signature, that the token was made for this
+  server (`PUBLIC_URL`), and the repository's name and GitHub id. A deleted
+  repository's name, reused by someone else, gets no access.
 - Snapwise encrypts GitHub sign-in tokens before it stores them (AES-256-GCM).
 - Signed links to screenshots stop working after 1 hour.
 

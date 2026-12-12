@@ -107,3 +107,21 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 .sw-heat { pointer-events: none; mix-blend-mode: multiply; }
 .sw-heat-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-weight: 500; font-size: 11px; color: var(--sw-text-3); }
 .sw-heat-legend .bar { width: 64px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(59 130 246), rgb(6 182 212), rgb(34 197 94), rgb(250 204 21), rgb(239 68 68)); }
+
+/* Add a project */
+.sw-push { margin-left: auto; align-self: center; }
+.sw-narrow { max-width: 880px; }
+.sw-setup { margin-bottom: 28px; }
+.sw-setup h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
+.sw-setup p { margin: 0 0 12px; line-height: 1.5; }
+.sw-setup .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.sw-setup > .sw-input { margin-bottom: 12px; max-width: 360px; }
+.sw-repos tbody tr { cursor: default; }
+.sw-repos td.action { text-align: right; white-space: nowrap; }
+.sw-codeblock { border: 1px solid var(--sw-border); border-radius: var(--sw-radius); margin-bottom: 12px; overflow: hidden; }
+.sw-codeblock .bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; background: var(--sw-surface); border-bottom: 1px solid var(--sw-border); font-size: 12px; }
+.sw-codeblock pre { margin: 0; padding: 12px; overflow-x: auto; font: 12.5px/1.5 var(--sw-mono); background: var(--sw-bg); }
+.sw-details { margin-bottom: 16px; }
+.sw-details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.sw-form { display: grid; gap: 14px; max-width: 420px; }
+.sw-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
