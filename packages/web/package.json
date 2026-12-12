@@ -15,6 +15,8 @@
     "vite": "^8.4.2"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@snapwise/theme": "0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
