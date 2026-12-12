@@ -4,7 +4,7 @@ import { parseShard } from '@snapwise/core';
 import { capture, parseViewports } from './capture.ts';
 import { compareLocal } from './compare-local.ts';
 import { gitInfo } from './git.ts';
-import { upload } from './upload.ts';
+import { outcomeFor, upload } from './upload.ts';
 
 const program = new Command();
 program.name('snapwise').description('Snapwise: visual regression tests for Storybook');
@@ -79,6 +79,7 @@ program
   .option('--shard <i/n>', 'which shard this upload is, e.g. 1/4', '1/1')
   .option('--storybook-url <url>', 'where this Storybook build is deployed, for links')
   .option('--wait', 'wait for the result and print it', false)
+  .option('--fail-on-changes', 'wait, then fail (exit code 1) when changes need review or were rejected', false)
   .action(async (opts) => {
     if (!opts.apiUrl) throw new Error('Set --api-url or SNAPWISE_API_URL');
     if (!opts.token) throw new Error('Set --token or SNAPWISE_TOKEN');
@@ -104,10 +105,22 @@ program
       buildKey: opts.buildKey ?? `${commitSha}-${Date.now()}`,
       shard: parseShard(opts.shard),
       storybookUrl: opts.storybookUrl,
-      wait: opts.wait,
+      wait: opts.wait || opts.failOnChanges,
       log: console.log,
     });
-    if (result.status === 'failed') process.exitCode = 1;
+    if (opts.failOnChanges) {
+      const outcome = outcomeFor(result);
+      // In GitHub Actions, these lines become an annotation on the pull request.
+      const inActions = process.env.GITHUB_ACTIONS === 'true';
+      if (outcome.ok) {
+        console.log(inActions ? `::notice title=Snapwise::${outcome.message}` : outcome.message);
+      } else {
+        console.log(inActions ? `::error title=Snapwise::${outcome.message}` : `Error: ${outcome.message}`);
+        process.exitCode = 1;
+      }
+    } else if (result.status === 'failed') {
+      process.exitCode = 1;
+    }
   });
 
 try {

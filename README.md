@@ -178,6 +178,11 @@ When the check works, make it required:
 Pull requests with unreviewed visual changes then cannot be merged. The check
 turns green when every change is approved in Snapwise.
 
+You can also, or instead, make the CI job itself fail, as Chromatic does: run
+`snapwise upload` with `--fail-on-changes` on pull requests. The job fails
+until the changes are approved and the job is re-run. Then require that job in
+the ruleset instead of, or as well as, the **Snapwise** check.
+
 | Snapwise build | Check on the pull request |
 | --- | --- |
 | Uploading or comparing | In progress |
@@ -326,6 +331,7 @@ Useful options for `upload`:
 | --- | --- |
 | `--pr 12` | The pull request number. Approvals on a pull request apply to later pushes to it |
 | `--wait` | Waits for the comparison and prints the result |
+| `--fail-on-changes` | Waits, then fails (exit code 1) when changes need review or were rejected, like Chromatic. In GitHub Actions it also adds an annotation with the review link. After approving, re-run the job: approvals carry over and it passes |
 | `--commit`, `--branch`, `--ancestors` | Set these when you run outside a git repository. Otherwise Snapwise reads them from git |
 | `--build-key` | Use the same value for every shard of one CI run |
 

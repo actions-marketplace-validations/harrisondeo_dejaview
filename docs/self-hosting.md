@@ -203,16 +203,23 @@ jobs:
           docker run --rm -v "$PWD:/work"
           -e SNAPWISE_API_URL="${{ vars.SNAPWISE_API_URL }}"
           -e SNAPWISE_TOKEN="${{ secrets.SNAPWISE_TOKEN }}"
+          -e GITHUB_ACTIONS
           ghcr.io/harrisondeo/snapwise-cli:latest
           upload -d .snapwise/capture
           --commit "${{ github.event.pull_request.head.sha }}"
           --branch "${{ github.head_ref }}"
           --pr "${{ github.event.pull_request.number }}"
-          --wait
+          --build-key "${{ github.run_id }}-${{ github.run_attempt }}"
+          --fail-on-changes
 ```
 
+With `--fail-on-changes`, the job fails when visual changes need review, like
+Chromatic. Approve the changes in Snapwise, then click **Re-run jobs**: the
+approvals carry over to the new build and the job passes. The `--build-key`
+gives each re-run its own build.
+
 To make `main` the baseline, run the same job on pushes to `main`, without the
-`--pr` option.
+`--pr` and `--fail-on-changes` options.
 
 ## Back up and restore
 

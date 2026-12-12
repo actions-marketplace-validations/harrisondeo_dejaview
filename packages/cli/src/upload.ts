@@ -26,6 +26,7 @@ export interface BuildSummary {
   number: number;
   status: string;
   counts?: Record<string, number>;
+  reviewUrl?: string;
 }
 
 export class ApiError extends Error {
@@ -113,5 +114,34 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
   }
   if (!counts) ({ counts } = await call<{ counts: Record<string, number> }>('GET', `/builds/${build.id}`));
   log(`Build #${current.number}: ${current.status}` + (counts ? ` (${counts.changed} changed, ${counts.new} new, ${counts.removed} removed, ${counts.pending} to review)` : ''));
-  return { ...current, counts };
+  return { ...current, counts, reviewUrl: `${api}/builds/${build.id}` };
+}
+
+export interface Outcome {
+  /** True when CI should pass. */
+  ok: boolean;
+  /** One line for people, with what to do next. */
+  message: string;
+}
+
+const changes = (n: number) => `${n} visual ${n === 1 ? 'change' : 'changes'}`;
+
+/** Whether a finished build should pass or fail CI with --fail-on-changes. */
+export function outcomeFor(build: Pick<BuildSummary, 'status' | 'counts' | 'reviewUrl'>): Outcome {
+  const c = build.counts ?? {};
+  const review = build.reviewUrl ? ` Review: ${build.reviewUrl}` : '';
+  switch (build.status) {
+    case 'passed':
+      return { ok: true, message: 'No visual changes.' };
+    case 'approved':
+      return { ok: true, message: `All ${changes((c.changed ?? 0) + (c.new ?? 0))} are approved.` };
+    case 'changes':
+      return { ok: false, message: `${changes(c.pending ?? 0)} to review.${review} After you approve them, re-run this job.` };
+    case 'rejected':
+      return { ok: false, message: `${changes(c.rejected ?? 0)} rejected.${review} Fix the code and push again.` };
+    case 'failed':
+      return { ok: false, message: `Snapwise could not process the build.${review}` };
+    default:
+      return { ok: false, message: `The build did not finish in time (status: ${build.status}).${review}` };
+  }
 }

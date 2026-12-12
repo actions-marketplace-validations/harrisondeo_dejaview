@@ -62,3 +62,18 @@ describe('upload network errors', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('--fail-on-changes outcome', () => {
+  it('passes with no changes or all approved, fails otherwise', async () => {
+    const { outcomeFor } = await import('../src/upload.ts');
+    const url = 'https://snapwise.example.com/builds/b1';
+    expect(outcomeFor({ status: 'passed', counts: {}, reviewUrl: url })).toEqual({ ok: true, message: 'No visual changes.' });
+    expect(outcomeFor({ status: 'approved', counts: { changed: 3, new: 1 }, reviewUrl: url })).toMatchObject({ ok: true, message: 'All 4 visual changes are approved.' });
+    const review = outcomeFor({ status: 'changes', counts: { pending: 24 }, reviewUrl: url });
+    expect(review.ok).toBe(false);
+    expect(review.message).toBe(`24 visual changes to review. Review: ${url} After you approve them, re-run this job.`);
+    expect(outcomeFor({ status: 'rejected', counts: { rejected: 1 }, reviewUrl: url })).toMatchObject({ ok: false, message: expect.stringContaining('1 visual change rejected') });
+    expect(outcomeFor({ status: 'failed', counts: {}, reviewUrl: url }).ok).toBe(false);
+    expect(outcomeFor({ status: 'diffing', counts: {}, reviewUrl: url })).toMatchObject({ ok: false, message: expect.stringContaining('did not finish in time') });
+  });
+});
