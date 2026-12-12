@@ -81,7 +81,8 @@ const WORDS: Record<IssueKind, { one: string; none: string; nav: string; shot: s
 };
 
 /** The story's overall state, for the list: anything rejected, anything waiting, or all decided. */
-function storyState(s: IssueStory): 'warning' | Decision {
+function storyState(s: IssueStory): 'known' | 'warning' | Decision {
+  if (s.issues.every((i) => i.known)) return 'known';
   const blocking = s.issues.filter((i) => i.blocking && !i.autoApproved);
   if (!blocking.length) return 'warning';
   if (blocking.some((i) => i.decision === 'rejected')) return 'rejected';
@@ -89,7 +90,8 @@ function storyState(s: IssueStory): 'warning' | Decision {
   return 'approved';
 }
 
-function StateMark({ state }: { state: 'warning' | Decision }) {
+function StateMark({ state }: { state: 'known' | 'warning' | Decision }) {
+  if (state === 'known') return <span className="sw-decision known" title="Already in the baseline" />;
   if (state === 'approved') return <span className="sw-decision approved" title="Accepted"><Icon name="check" /></span>;
   if (state === 'rejected') return <span className="sw-decision rejected" title="Rejected"><Icon name="x" /></span>;
   if (state === 'pending') return <span className="sw-decision pending" title="Waiting for review" />;
@@ -97,11 +99,19 @@ function StateMark({ state }: { state: 'warning' | Decision }) {
 }
 
 function decisionText(i: Issue): string {
+  if (i.known) return 'Already in the baseline';
   if (i.autoApproved) return 'Accepted as the first baseline';
   if (!i.blocking) return 'Warning';
   if (i.decision === 'pending') return 'Waiting for review';
   const when = i.decidedAt ? ` ${timeAgo(i.decidedAt)}` : '';
   return `${i.decision === 'approved' ? 'Accepted' : 'Rejected'} by ${i.decidedBy}${when}`;
+}
+
+/** For example "2 new problems · 1 already in the baseline". */
+function storyCountText(list: Issue[], one: string): string {
+  const known = list.filter((i) => i.known).length;
+  const fresh = list.length - known;
+  return [fresh && plural(fresh, `new ${one}`), known && `${known} already in the baseline`].filter(Boolean).join(' · ');
 }
 
 /** Screenshot with the problem elements outlined and numbered. */
@@ -126,7 +136,7 @@ function Shot({ story, numbers, active, label, onPick }: { story: IssueStory; nu
         <div className="sw-frame" style={{ width: image.width * scale, height: image.height * scale }}>
           <img className="sw-layer" src={image.url} width={Math.round(image.width * scale)} height={Math.round(image.height * scale)} alt="" draggable={false} />
           {story.issues.filter((i) => i.box).map((i) => (
-            <button key={i.id} className={`sw-a11y-box${active === i.id ? ' active' : ''}`} aria-label={`Problem ${numbers.get(i.id)}: ${i.help}`}
+            <button key={i.id} className={`sw-a11y-box${active === i.id ? ' active' : ''}${i.known ? ' known' : ''}`} aria-label={`Problem ${numbers.get(i.id)}: ${i.help}`}
               style={{ left: i.box!.x * scale, top: i.box!.y * scale, width: i.box!.width * scale, height: i.box!.height * scale }}
               onClick={() => onPick(i.id)}>
               <span>{numbers.get(i.id)}</span>
@@ -138,7 +148,10 @@ function Shot({ story, numbers, active, label, onPick }: { story: IssueStory; nu
   );
 }
 
-/** Review of one check's new issues: accessibility problems or story errors. */
+/**
+ * Review of one check: accessibility problems or story errors. New ones are
+ * reviewed (or are warnings); "All" also lists those the baseline already had.
+ */
 export function IssueReview(props: {
   kind: IssueKind;
   issues: Issue[];
@@ -148,14 +161,19 @@ export function IssueReview(props: {
   tabs: ReactNode;
   onReview(decision: Decision, ids: string[]): void;
 }) {
-  const { kind, issues, canReview, busy } = props;
+  const { kind, canReview, busy } = props;
   const words = WORDS[kind];
+  const newIssues = useMemo(() => props.issues.filter((i) => !i.known), [props.issues]);
+  const knownCount = props.issues.length - newIssues.length;
+  const [showChoice, setShow] = useState<'new' | 'all' | null>(null);
+  const show = showChoice ?? (newIssues.length ? 'new' : 'all');
+  const issues = show === 'new' ? newIssues : props.issues;
   const stories = useMemo(() => groupIssueStories(issues), [issues]);
   const [selected, setSelected] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const current = stories.find((s) => s.key === selected) ?? stories[0] ?? null;
   const index = current ? stories.indexOf(current) : -1;
-  const warningsOnly = issues.every((i) => !i.blocking || i.autoApproved);
+  const warningsOnly = newIssues.length > 0 && newIssues.every((i) => !i.blocking || i.autoApproved);
 
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
@@ -205,7 +223,15 @@ export function IssueReview(props: {
   return (
     <div className="sw-body">
       <aside className="sw-sidebar">
-        <div className="tools">{props.tabs}</div>
+        <div className="tools">
+          {props.tabs}
+          {knownCount > 0 && (
+            <div className="sw-filters">
+              <button aria-pressed={show === 'new'} onClick={() => { setShow('new'); setSelected(null); }} title="New since the baseline">New<span className="n">{newIssues.length}</span></button>
+              <button aria-pressed={show === 'all'} onClick={() => { setShow('all'); setSelected(null); }} title="Also those the baseline already had">All<span className="n">{props.issues.length}</span></button>
+            </div>
+          )}
+        </div>
         {warningsOnly && (
           <div className="sw-a11y-note">
             {props.mode === 'fail' ? words.todo : words.warnOnly}
@@ -235,7 +261,7 @@ export function IssueReview(props: {
             <div className="sw-storyhead">
               <div><div className="path">{current.title}</div><h1>{current.name}</h1></div>
               <span className="sw-badge">{current.viewport}</span>
-              <span className="sw-muted">{plural(current.issues.length, `new ${words.one}`)}</span>
+              <span className="sw-muted">{storyCountText(current.issues, words.one)}</span>
               <div className="nav">
                 <span className="sw-muted count">{index + 1} of {stories.length}</span>
                 <button className="sw-button icon" title="Previous (K)" onClick={() => setSelected(stories[index - 1]?.key ?? null)} disabled={index <= 0}><Icon name="chevronLeft" /></button>
@@ -276,7 +302,9 @@ export function IssueReview(props: {
             <div className="sw-hints"><span><kbd>J</kbd><kbd>K</kbd> next / previous story</span></div>
           </>
         ) : (
-          <EmptyState title={words.none} />
+          <EmptyState title={words.none}>
+            {knownCount > 0 && <>{plural(knownCount, words.one)} already in the baseline. Choose <b>All</b> to see {knownCount === 1 ? 'it' : 'them'}.</>}
+          </EmptyState>
         )}
       </main>
     </div>

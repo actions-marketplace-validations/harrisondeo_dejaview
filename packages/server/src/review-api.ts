@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { and, count, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, count, desc, eq, lt } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { createProject, hashToken, newToken, projectsForRepo } from './auth.ts';
 import { deleteProject } from './cleanup.ts';
-import { buildCounts, countsForBuilds, reviewDiffs, reviewIssues, type BuildCounts, type Services } from './builds.ts';
+import { buildCounts, countsForBuilds, knownIssues, reviewDiffs, reviewIssues, type BuildCounts, type Services } from './builds.ts';
 import { build, diff, issue, project, snapshot, type Build, type IssueKind, type Project, type Session } from './db/schema.ts';
 import type { SettingsAccess } from './config.ts';
 import { HttpError } from './errors.ts';
@@ -334,30 +334,44 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     return c.json({ diffs });
   });
 
-  // New accessibility problems or story errors, with the screenshot each one is on.
+  // Accessibility problems or story errors, with the screenshot each one is on:
+  // the new ones (to review or warn about) and, marked known, those the
+  // baseline already had.
   api.get(`/builds/:id/:kind{${KINDS}}`, async (c) => {
     const { build: b } = await loadBuild(c, c.req.param('id'));
     const kind = c.req.param('kind') as IssueKind;
+    const mode = kind === 'a11y' ? b.a11yMode : b.errorsMode;
     const rows = await svc.db.select().from(issue).where(and(eq(issue.buildId, b.id), eq(issue.kind, kind)))
       .orderBy(issue.title, issue.name, issue.viewport, issue.rule, issue.target);
-    const shots = rows.length
-      ? await svc.db.select({ storyId: snapshot.storyId, viewport: snapshot.viewport, imageHash: snapshot.imageHash, width: snapshot.width, height: snapshot.height })
-        .from(snapshot).where(and(eq(snapshot.buildId, b.id), inArray(snapshot.storyId, [...new Set(rows.map((r) => r.storyId))])))
-      : [];
+    const shots = await svc.db.select().from(snapshot).where(eq(snapshot.buildId, b.id));
+    const known = knownIssues(kind, mode, shots, rows);
     const shotOf = new Map(shots.map((s) => [`${s.storyId}\u0000${s.viewport}`, s]));
     const urls = new Map<string, string>();
-    for (const s of shots) if (!urls.has(s.imageHash)) urls.set(s.imageHash, await svc.storage.presignGet(keys.image(s.imageHash)));
+    const used = new Set([...rows, ...known].map((r) => `${r.storyId}\u0000${r.viewport}`));
+    for (const s of shots) {
+      if (used.has(`${s.storyId}\u0000${s.viewport}`) && !urls.has(s.imageHash)) urls.set(s.imageHash, await svc.storage.presignGet(keys.image(s.imageHash)));
+    }
+    const image = (r: { storyId: string; viewport: string }) => {
+      const shot = shotOf.get(`${r.storyId}\u0000${r.viewport}`);
+      return shot ? { url: urls.get(shot.imageHash)!, width: shot.width, height: shot.height } : null;
+    };
+    const sorted = known.sort((x, y) => [x.title, x.name, x.viewport, x.rule, x.target].join('\u0000').localeCompare([y.title, y.name, y.viewport, y.rule, y.target].join('\u0000')));
     return c.json({
-      mode: kind === 'a11y' ? b.a11yMode : b.errorsMode,
-      issues: rows.map((r) => {
-        const shot = shotOf.get(`${r.storyId}\u0000${r.viewport}`);
-        return {
+      mode,
+      issues: [
+        ...rows.map((r) => ({
           id: r.id, storyId: r.storyId, title: r.title, name: r.name, viewport: r.viewport,
           rule: r.rule, impact: r.impact, help: r.help, helpUrl: r.helpUrl, target: r.target, html: r.html, box: r.box,
           blocking: r.blocking, decision: r.decision, autoApproved: r.autoApproved, decidedBy: r.decidedBy, decidedAt: r.decidedAt,
-          image: shot ? { url: urls.get(shot.imageHash)!, width: shot.width, height: shot.height } : null,
-        };
-      }),
+          known: false, image: image(r),
+        })),
+        ...sorted.map((r, n) => ({
+          id: `known-${n}`, storyId: r.storyId, title: r.title, name: r.name, viewport: r.viewport,
+          rule: r.rule, impact: r.impact ?? null, help: r.help, helpUrl: r.helpUrl, target: r.target, html: r.html ?? '', box: r.box ?? null,
+          blocking: false, decision: 'approved', autoApproved: false, decidedBy: null, decidedAt: null,
+          known: true, image: image(r),
+        })),
+      ],
     });
   });
 

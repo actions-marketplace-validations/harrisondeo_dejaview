@@ -113,5 +113,7 @@ export interface Issue {
   autoApproved: boolean;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** The baseline already had it: shown for reference, never reviewed or counted. */
+  known: boolean;
   image: { url: string; width: number; height: number } | null;
 }

@@ -522,8 +522,11 @@ contrast, missing labels and wrong heading order.
 
 ![The Accessibility tab: the problem element outlined on the screenshot, with the rule and how to fix it](docs/images/accessibility.png)
 
-Dejaview only reports **new** problems: problems the baseline did not have. A
-problem is one rule broken by one element, in one story at one screen size.
+Dejaview only warns about or fails on **new** problems: problems the baseline
+did not have. A problem is one rule broken by one element, in one story at one
+screen size. The **Accessibility** tab is always there while the check is on.
+Choose **New** for the new problems, or **All** to also see those already in
+the baseline. Problems already in the baseline are never counted.
 
 Each project has a setting on its **Settings** tab in the review app. It applies to new
 builds. By default, anyone with write access to the repository can change it.
@@ -573,8 +576,9 @@ While each story loads, Dejaview records:
 - **Failed requests**: requests that fail or answer with a 4xx or 5xx status,
   such as a missing image or font.
 
-Like accessibility, Dejaview only reports **new** errors: errors the same
-story did not have in the baseline. Errors are compared by their message, or
+Like accessibility, Dejaview only warns about or fails on **new** errors: errors
+the same story did not have in the baseline. The **Errors** tab's **All** filter
+also shows those already in the baseline. Errors are compared by their message, or
 by the address for a failed request.
 
 The project's **Settings** tab has a **Story errors** setting with the same choices: Off,

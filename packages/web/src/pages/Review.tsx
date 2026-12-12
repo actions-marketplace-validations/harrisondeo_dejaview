@@ -52,11 +52,13 @@ export function ReviewPage() {
   const issueRes = { a11y: a11yRes, errors: errorsRes };
   const [tabChoice, setTab] = useState<'visual' | IssueKind | null>(null);
   // The tab picked, or the one the link asks for; if that one is empty, the first with something in it.
+  // A check's tab shows when the check is on, even with nothing new.
+  const shown = (kind: IssueKind) => issuesOf[kind].length > 0 || (!!issueRes[kind].data?.mode && issueRes[kind].data?.mode !== 'off');
+  const fresh = (kind: IssueKind) => issuesOf[kind].filter((i) => !i.known);
   const tab = (() => {
-    const has = { visual: diffs.length > 0, a11y: issuesOf.a11y.length > 0, errors: issuesOf.errors.length > 0 };
     const asked = tabChoice ?? params.get('tab');
-    if (asked === 'visual' || asked === 'a11y' || asked === 'errors') { if (has[asked]) return asked; }
-    return has.visual ? 'visual' : has.a11y ? 'a11y' : has.errors ? 'errors' : 'visual';
+    if (asked === 'visual' || ((asked === 'a11y' || asked === 'errors') && shown(asked))) return asked;
+    return diffs.length ? 'visual' : fresh('a11y').length ? 'a11y' : fresh('errors').length ? 'errors' : 'visual';
   })();
 
   const [filter, setFilter] = useState<Filter | null>(null);
@@ -192,14 +194,16 @@ export function ReviewPage() {
   if (!build || !diffsRes.data || !a11yRes.data || !errorsRes.data) return <Shell crumbs={crumbs}><main className="sw-page"><Spinner /></main></Shell>;
 
   const waiting = (list: Issue[]) => list.filter((i) => i.blocking && !i.autoApproved && i.decision === 'pending').length;
-  const issueTab = (kind: IssueKind, label: string) => issuesOf[kind].length > 0 && (
-    <button role="tab" aria-pressed={tab === kind} aria-selected={tab === kind} onClick={() => setTab(kind)}>
-      {label}<span className={`n${waiting(issuesOf[kind]) ? ' attention' : ''}`}>{issuesOf[kind].length}</span>
+  // The number is the new ones only: those already in the baseline are not counted.
+  const issueTab = (kind: IssueKind, label: string) => shown(kind) && (
+    <button role="tab" aria-pressed={tab === kind} aria-selected={tab === kind} onClick={() => setTab(kind)}
+      title={`${fresh(kind).length} new, ${issuesOf[kind].length - fresh(kind).length} already in the baseline`}>
+      {label}<span className={`n${waiting(issuesOf[kind]) ? ' attention' : ''}`}>{fresh(kind).length}</span>
     </button>
   );
-  const tabs = (issuesOf.a11y.length > 0 || issuesOf.errors.length > 0) && (
+  const tabs = (shown('a11y') || shown('errors')) && (
     <div className="sw-seg sw-tabs" role="tablist" aria-label="What to review">
-      <button role="tab" aria-pressed={tab === 'visual'} aria-selected={tab === 'visual'} disabled={!diffs.length} onClick={() => setTab('visual')}>
+      <button role="tab" aria-pressed={tab === 'visual'} aria-selected={tab === 'visual'} onClick={() => setTab('visual')}>
         Visual<span className="n">{diffs.length}</span>
       </button>
       {issueTab('a11y', 'Accessibility')}
@@ -234,8 +238,13 @@ export function ReviewPage() {
           {build.status === 'uploading' ? `${build.shardsCompleted} of ${build.shardTotal} shards uploaded.` : 'This page updates when it is done.'}
           <div style={{ marginTop: 12 }}><button className="sw-button" onClick={() => { detail.reload(); diffsRes.reload(); }}>Refresh</button></div>
         </EmptyState>
-      ) : !diffs.length && !issuesOf.a11y.length && !issuesOf.errors.length ? (
-        <EmptyState title="No visual changes">All {plural(build.counts.snapshots, 'snapshot')} match the baseline.</EmptyState>
+      ) : tab === 'visual' && !diffs.length ? (
+        tabs ? (
+          <div className="sw-body">
+            <aside className="sw-sidebar"><div className="tools">{tabs}</div></aside>
+            <main className="sw-main"><EmptyState title="No visual changes">All {plural(build.counts.snapshots, 'snapshot')} match the baseline.</EmptyState></main>
+          </div>
+        ) : <EmptyState title="No visual changes">All {plural(build.counts.snapshots, 'snapshot')} match the baseline.</EmptyState>
       ) : tab !== 'visual' ? (
         <IssueReview key={tab} kind={tab} issues={issuesOf[tab]} mode={issueRes[tab].data!.mode} canReview={canReview} busy={busy} tabs={tabs}
           onReview={(d, ids) => void reviewIssues(tab, d, ids)} />

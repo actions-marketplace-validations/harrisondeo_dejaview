@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { compareImages, type A11yResult, type StoryError } from '@dejaview/core';
 import type { Db } from './db/client.ts';
-import { build, diff, image, issue, project, review, snapshot, type Build, type Diff, type Issue, type IssueKind, type Project, type Snapshot } from './db/schema.ts';
+import { build, diff, image, issue, project, review, snapshot, type Build, type CheckMode, type Diff, type Issue, type IssueKind, type Project, type Snapshot } from './db/schema.ts';
 import { ACCEPTED, selectBaseBuild, statusFromDecisions } from './baseline.ts';
 import { HttpError } from './errors.ts';
 import { keys, type Storage } from './storage.ts';
@@ -345,6 +345,24 @@ export function planErrorIssues(
     }
   }
   return rows;
+}
+
+/**
+ * Problems or errors in a build that its baseline already had, so they are
+ * not new: shown for reference, never counted and never blocking. These are
+ * the build's snapshot results that have no issue row of their own.
+ */
+export function knownIssues(
+  kind: IssueKind, mode: CheckMode | null, head: Snapshot[], rows: Pick<Issue, 'storyId' | 'viewport' | 'rule' | 'target'>[],
+): NewIssue[] {
+  if (mode === 'off') return [];
+  const settings = { a11yMode: mode ?? 'warn', errorsMode: mode ?? 'warn' } as const;
+  const all = kind === 'a11y'
+    ? planA11yIssues(settings, { id: '' }, head, new Map(), false)
+    : planErrorIssues(settings, { id: '' }, head, new Map(), false);
+  const rowKey = (r: Pick<Issue, 'storyId' | 'viewport' | 'rule' | 'target'>) => [r.storyId, r.viewport, r.rule, r.target].join('\u0000');
+  const have = new Set(rows.map(rowKey));
+  return all.filter((r) => !have.has(rowKey(r))).map((r) => ({ ...r, blocking: false }));
 }
 
 /** The diff job: compare changed images, write diff and mask images, carry approvals forward, set the status. */

@@ -210,6 +210,38 @@ describe.skipIf(!enabled)('accessibility checks and story errors', () => {
 
   });
 
+  it('lists problems the baseline already had as known, without counting them or failing the build', async () => {
+    await setMode('fail');
+    await send({ violations: [contrast()] }, { commit: 'aaa0001' });
+    const pr = await send({ violations: [contrast(), headings] }, { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    const alice = await signIn('alice');
+    const listed = await (await call(alice, 'GET', `/builds/${pr.id}/a11y`)).json() as { issues: { rule: string; known: boolean; blocking: boolean; image: unknown }[] };
+    expect(listed.issues.map((i) => [i.rule, i.known, i.blocking])).toEqual([['heading-order', false, true], ['color-contrast', true, false]]);
+    expect(listed.issues[1].image).not.toBeNull();
+    // Only the new problem needs a decision.
+    expect((await statusOf(pr.id)).counts).toMatchObject({ a11yNew: 1, a11yPending: 1 });
+
+    // Nothing new: the build passes, and the known problem is still listed.
+    const same = await send({ violations: [contrast()] }, { commit: 'bbb0002', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    expect((await statusOf(same.id)).build.status).toBe('passed');
+    const again = await (await call(alice, 'GET', `/builds/${same.id}/a11y`)).json() as { issues: { rule: string; known: boolean }[] };
+    expect(again.issues.map((i) => [i.rule, i.known])).toEqual([['color-contrast', true]]);
+
+    // With the check off, nothing is listed.
+    await setMode('off');
+    const off = await send({ violations: [contrast()] }, { commit: 'bbb0003', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    expect(((await (await call(alice, 'GET', `/builds/${off.id}/a11y`)).json()) as { issues: unknown[] }).issues).toEqual([]);
+  });
+
+  it('lists story errors the baseline already had as known', async () => {
+    await sendErrors([{ type: 'console-error', message: 'Old warning' }], { commit: 'aaa0001' });
+    const pr = await sendErrors([{ type: 'console-error', message: 'Old warning' }], { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
+    const alice = await signIn('alice');
+    const listed = await (await call(alice, 'GET', `/builds/${pr.id}/errors`)).json() as { issues: { target: string; known: boolean }[] };
+    expect(listed.issues).toMatchObject([{ target: 'Old warning', known: true }]);
+    expect((await statusOf(pr.id)).counts.errorsNew).toBe(0);
+  });
+
   it('lets the server choose who may change settings', async () => {
     auth.perms.set('carol', 'read');
     const [alice, bob, carol] = [await signIn('alice'), await signIn('bob'), await signIn('carol')];
