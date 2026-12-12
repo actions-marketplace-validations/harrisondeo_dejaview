@@ -28,7 +28,7 @@ This is a proof of concept.
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
 | Pass or fail check on GitHub pull requests | Works. Needs the GitHub App's App ID and private key |
 | Removes old builds and unused screenshots | Works. Once a day, keeps 30 days by default |
-| GitHub Action for CI | Not built yet (next step) |
+| GitHub Action for CI | Works. See [The Snapwise GitHub Action](docs/github-action.md) |
 | Docker images and Compose files (works with Portainer) | Works. See [Build and publish the images](docs/publishing-images.md) and [Deploy Snapwise](docs/self-hosting.md) |
 | Your own S3 store (SeaweedFS) instead of AWS | Works, in the Docker Compose setup |
 
@@ -220,18 +220,26 @@ Store the token as a secret in CI, for example `SNAPWISE_TOKEN`.
 
 ### 6. Run Snapwise in CI
 
-Use the `snapwise-cli` Docker image. It has the `snapwise` command and the
-right Chromium, so every screenshot is drawn the same way. A CI job needs
-these steps:
+On GitHub, use the Snapwise GitHub Action after the step that builds
+Storybook:
 
-1. Check out the code with full history (`fetch-depth: 0`), so Snapwise can find the baseline.
-2. Build Storybook.
-3. Run `snapwise capture` in the `snapwise-cli` image.
-4. Run `snapwise upload` in the same image, with `SNAPWISE_API_URL` and `SNAPWISE_TOKEN` set.
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # ... install and build Storybook ...
+      - uses: harrisondeo/snapwise@main
+        with:
+          api-url: ${{ vars.SNAPWISE_API_URL }}
+          token: ${{ secrets.SNAPWISE_TOKEN }}
+          viewports: 375x667,1280x800
+```
 
-There is a complete GitHub Actions example in
-[Deploy Snapwise](docs/self-hosting.md#ci-example). A
-ready-made GitHub Action is planned.
+See [The Snapwise GitHub Action](docs/github-action.md) for the full workflow,
+the settings and access to the private repository and image.
+
+In other CI systems, run the `snapwise-cli` Docker image yourself: see
+[Send screenshots from CI](docs/self-hosting.md#send-screenshots-from-ci).
 
 ## Permissions
 

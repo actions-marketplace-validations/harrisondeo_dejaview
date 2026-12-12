@@ -52,7 +52,7 @@ ghcr.io before they can pull the images:
 
 - **Portainer:** add ghcr.io as a registry. See [Deploy Snapwise](self-hosting.md#1-add-ghcrio-to-portainer).
 - **A server without Portainer:** run the `docker login` command from step 1 on the server, with a token that has `read:packages`.
-- **GitHub Actions:** see the [CI example](self-hosting.md#ci-example).
+- **GitHub Actions:** use the [Snapwise GitHub Action](github-action.md).
 
 To skip this, you can make the packages public: **Package → Package settings → Change visibility**.
 

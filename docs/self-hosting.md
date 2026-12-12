@@ -162,65 +162,13 @@ docker run --rm -v "$PWD:/work" \
   upload -d .snapwise/capture --pr 12
 ```
 
-### CI example
+On GitHub, the [Snapwise GitHub Action](github-action.md) runs these steps
+for you, with the right options for pull requests and re-runs.
 
-An example GitHub Actions job. It is an example: change the names, and test
-it on a branch first.
-
-Add the secret `SNAPWISE_TOKEN` (the project token) and the variable
-`SNAPWISE_API_URL` to the repository. Because the images are private, also
-give the repository access to the `snapwise-cli` package: open the package on
-GitHub, then **Package settings → Manage Actions access**.
-
-```yaml
-name: Visual tests
-on: [pull_request]
-
-permissions:
-  contents: read
-  packages: read
-
-jobs:
-  snapwise:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # Snapwise needs the history to find the baseline
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
-      - run: npm run build-storybook
-      - name: Sign in to ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Take screenshots
-        run: >
-          docker run --rm -v "$PWD:/work" --user "$(id -u):$(id -g)"
-          ghcr.io/harrisondeo/snapwise-cli:latest
-          capture -s storybook-static -o .snapwise/capture --viewports 375x667,1280x800
-      - name: Upload
-        run: >
-          docker run --rm -v "$PWD:/work"
-          -e SNAPWISE_API_URL="${{ vars.SNAPWISE_API_URL }}"
-          -e SNAPWISE_TOKEN="${{ secrets.SNAPWISE_TOKEN }}"
-          -e GITHUB_ACTIONS
-          ghcr.io/harrisondeo/snapwise-cli:latest
-          upload -d .snapwise/capture
-          --commit "${{ github.event.pull_request.head.sha }}"
-          --branch "${{ github.head_ref }}"
-          --pr "${{ github.event.pull_request.number }}"
-          --build-key "${{ github.run_id }}-${{ github.run_attempt }}"
-          --fail-on-changes
-```
-
-With `--fail-on-changes`, the job fails when visual changes need review, like
-Chromatic. Approve the changes in Snapwise, then click **Re-run jobs**: the
-approvals carry over to the new build and the job passes. The `--build-key`
-gives each re-run its own build.
-
-To make `main` the baseline, run the same job on pushes to `main`, without the
-`--pr` and `--fail-on-changes` options.
+In other CI systems, give `upload` the pull request's commit, branch and
+number (`--commit`, `--branch`, `--pr`), a `--build-key` that is new for each
+run, and `--fail-on-changes` to fail the job while changes wait for review.
+Check out the full git history, so Snapwise can find the baseline.
 
 ## Back up and restore
 

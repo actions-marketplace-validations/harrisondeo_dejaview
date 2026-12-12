@@ -1,0 +1,72 @@
+name: Snapwise visual tests
+description: >
+  Take screenshots of a built Storybook and send them to your Snapwise server.
+  On pull requests, the step fails while visual changes wait for review.
+author: Snapwise
+branding:
+  icon: eye
+  color: blue
+
+inputs:
+  api-url:
+    description: Address of your Snapwise server, for example https://snapwise.example.com
+    required: true
+  token:
+    description: The project token from `snapwise-server create-project`. Keep it in a secret.
+    required: true
+  storybook-dir:
+    description: Folder with the built Storybook, relative to working-directory.
+    default: storybook-static
+  working-directory:
+    description: Folder to run in, relative to the repository root. For a Storybook in a subfolder of a monorepo.
+    default: .
+  viewports:
+    description: Screen sizes, comma-separated WIDTHxHEIGHT.
+    default: 1280x800
+  fail-on-changes:
+    description: On pull requests, fail while visual changes wait for review or were rejected. "true" or "false".
+    default: "true"
+  shard:
+    description: For big Storybooks split over parallel jobs, this job's part, for example 1/4. Empty means one job.
+    default: ""
+  capture-args:
+    description: "More options for `snapwise capture`, separated by spaces, without quotes. For example: --exclude *--loading"
+    default: ""
+  base-branch:
+    description: The branch that holds the baseline.
+    default: ${{ github.event.repository.default_branch }}
+  cli-image:
+    description: The Snapwise CLI image.
+    default: ghcr.io/harrisondeo/snapwise-cli:latest
+  registry-token:
+    description: "Token to pull the CLI image from ghcr.io. The default needs `packages: read` in the workflow's permissions."
+    default: ${{ github.token }}
+
+outputs:
+  review-url:
+    description: Link to this build in the Snapwise review app.
+    value: ${{ steps.snapwise.outputs.review-url }}
+  status:
+    description: The build's status, for example passed, changes, approved, rejected or failed.
+    value: ${{ steps.snapwise.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - id: snapwise
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/github-action.sh"
+      env:
+        SNAPWISE_API_URL: ${{ inputs.api-url }}
+        SNAPWISE_TOKEN: ${{ inputs.token }}
+        SNAPWISE_STORYBOOK_DIR: ${{ inputs.storybook-dir }}
+        SNAPWISE_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        SNAPWISE_VIEWPORTS: ${{ inputs.viewports }}
+        SNAPWISE_FAIL_ON_CHANGES: ${{ inputs.fail-on-changes }}
+        SNAPWISE_SHARD: ${{ inputs.shard }}
+        SNAPWISE_CAPTURE_ARGS: ${{ inputs.capture-args }}
+        SNAPWISE_BASE_BRANCH: ${{ inputs.base-branch }}
+        SNAPWISE_CLI_IMAGE: ${{ inputs.cli-image }}
+        SNAPWISE_REGISTRY_TOKEN: ${{ inputs.registry-token }}
+        SNAPWISE_PR_NUMBER: ${{ github.event.pull_request.number }}
+        SNAPWISE_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
