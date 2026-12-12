@@ -28,6 +28,7 @@ This is a proof of concept.
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
 | Pass or fail check on GitHub pull requests | Not built yet (next step) |
 | GitHub Action for CI | Not built yet (next step) |
+| Docker image and Docker Compose setup | Works. See [Self-host with Docker](docs/self-hosting.md) |
 
 ## How it works
 
@@ -45,7 +46,7 @@ This is a proof of concept.
 
 | You need | Version | Used for |
 | --- | --- | --- |
-| Node.js | 22 or newer | Everything |
+| Node.js | 22.12 or newer (`.nvmrc` says 22) | Everything |
 | npm | 10 or newer | Installing packages |
 | Chromium for Playwright | Installed with `npm run setup:browser` | Taking screenshots |
 | PostgreSQL | 16 | The server's database. Not needed for the local report |
@@ -123,6 +124,13 @@ lets you sign in without GitHub.
 7. In the review app, open the project and then build #2.
 
 ## Set up Snapwise for your team
+
+There are two ways:
+
+- **All on one machine, with Docker.** No S3 and no cloud services. Follow
+  [Self-host Snapwise with Docker](docs/self-hosting.md). You still need the
+  GitHub App from step 3 below for sign-in.
+- **With S3 and a database you already have.** Follow the steps below.
 
 ### 1. Create the S3 bucket
 
@@ -353,6 +361,8 @@ first baseline. Removed stories need no review.
 | `packages/theme` | Colours, styles and icons shared by the report and the review app |
 | `examples/storybook` | An example Storybook with components and full pages |
 | `scripts/demo.sh` | The demo script |
+| `Dockerfile`, `deploy/` | The Docker image and the Docker Compose setup |
+| `docs/` | More guides, for example [self-hosting](docs/self-hosting.md) |
 
 ## Development
 
@@ -372,7 +382,9 @@ available, the server tests are skipped.
 
 | Problem | Fix |
 | --- | --- |
-| `Executable doesn't exist` when you take screenshots | Run `npm run setup:browser` |
+| `Missing script: "setup:browser"` | Your copy is older than this README. Run `git pull`, then `npm install` |
+| `Chromium for Snapwise is not installed` | Run `npm run setup:browser` |
+| `npm warn EBADENGINE Unsupported engine` | Your Node.js is too old. Install Node.js 22.12 or newer. With nvm: `nvm install` in the repository folder |
 | `Not in a git repository` when you upload | Run inside a git repository, or set `--commit`, `--branch` and `--ancestors` |
 | Every screenshot shows as changed | Screenshots were taken on a different kind of machine or browser version. Always use the same Docker image. Then approve the changes one time on `main` |
 | A project does not show in the review app | Check that you have access to its GitHub repository, and that the project has the right `owner/repo` |

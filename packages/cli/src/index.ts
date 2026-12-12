@@ -109,4 +109,10 @@ program
     if (result.status === 'failed') process.exitCode = 1;
   });
 
-await program.parseAsync();
+try {
+  await program.parseAsync();
+} catch (err) {
+  // Show a short message, not a stack trace, for problems the user can fix.
+  console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
+  process.exitCode = 1;
+}

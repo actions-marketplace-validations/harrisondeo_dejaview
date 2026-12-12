@@ -151,7 +151,14 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
 
   const server = (await isDirectory(options.storybook)) ? await serveStatic(options.storybook) : null;
   const baseUrl = (server?.url ?? options.storybook).replace(/\/+$/, '');
-  const browser = await chromium.launch();
+  const browser = await chromium.launch().catch(async (err: Error) => {
+    // Close the file server, or the process never exits.
+    await server?.close();
+    if (/Executable doesn't exist/.test(err.message)) {
+      throw new Error('Chromium for Snapwise is not installed. Run: npm run setup:browser');
+    }
+    throw err;
+  });
   const snapshots: SnapshotRecord[] = [];
   const failures: CaptureFailure[] = [];
 

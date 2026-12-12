@@ -4,3 +4,4 @@ dist/
 storybook-static/
 storybook-static-*/
 .env
+deploy/.env

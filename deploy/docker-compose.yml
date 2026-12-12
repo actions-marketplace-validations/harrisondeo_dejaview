@@ -1,0 +1,81 @@
+# Snapwise on one machine, with no external services.
+# Runs PostgreSQL, the Snapwise API and review app, and the background worker.
+# Screenshots are stored in the "screenshots" volume.
+#
+#   cd deploy
+#   cp .env.example .env      # then edit .env
+#   docker compose up -d --build
+#
+# Full guide: docs/self-hosting.md
+
+name: snapwise
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: snapwise
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: snapwise
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U snapwise -d snapwise"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Creates or updates the database tables, then stops.
+  migrate:
+    build: ..
+    image: snapwise:latest
+    command: migrate
+    environment: &snapwise-env
+      DATABASE_URL: postgres://snapwise:${POSTGRES_PASSWORD}@db:5432/snapwise
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in deploy/.env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in deploy/.env}
+      SIGNING_SECRET: ${SIGNING_SECRET:?Set SIGNING_SECRET in deploy/.env}
+      AUTH: ${AUTH:-github}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      STORAGE: fs
+      FS_STORAGE_DIR: /data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The API and the review app.
+  api:
+    image: snapwise:latest
+    restart: unless-stopped
+    command: api
+    environment: *snapwise-env
+    ports:
+      - "${SNAPWISE_PORT:-3000}:3000"
+    volumes:
+      - screenshots:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Compares screenshots in the background.
+  worker:
+    image: snapwise:latest
+    restart: unless-stopped
+    command: worker
+    environment: *snapwise-env
+    volumes:
+      - screenshots:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  database:
+  screenshots:
