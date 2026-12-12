@@ -13,6 +13,7 @@ import { processBuildDiffs, reviewA11yIssues, type Services } from '../src/build
 import { connect, runMigrations, type Database } from '../src/db/client.ts';
 import { a11yIssue, project, type Project, type Session } from '../src/db/schema.ts';
 import { InlineQueue } from '../src/queue.ts';
+import type { SettingsAccess } from '../src/config.ts';
 import { TokenCipher, type AuthProvider, type GitHubUser, type Permission } from '../src/session.ts';
 import { FsStorage } from '../src/storage.ts';
 import { BLUE, DB_URL, dbReachable, makeCapture, resetDatabase } from './helpers.ts';
@@ -45,6 +46,11 @@ describe.skipIf(!enabled)('accessibility checks', () => {
   let projectId: string;
   const auth = new FakeAuth();
   let n = 0;
+  let handler: (req: Request) => Response | Promise<Response> = () => new Response('starting', { status: 503 });
+  /** Serve with the given SETTINGS_ACCESS. */
+  const useAccess = (settingsAccess: SettingsAccess) => {
+    handler = createApp(svc, { review: { auth, cipher: new TokenCipher('session-secret'), publicUrl: base, settingsAccess } }).fetch;
+  };
 
   /** Upload one story, button--primary, with the same pixels every time and the given accessibility result. */
   const send = async (a11y: A11yResult | undefined, opts: { commit: string; branch?: string; pr?: number; ancestors?: string[] }) => {
@@ -78,14 +84,13 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     await resetDatabase();
     await runMigrations(DB_URL);
     database = connect(DB_URL);
-    let handler: (req: Request) => Response | Promise<Response> = () => new Response('starting', { status: 503 });
     server = serve({ fetch: (req) => handler(req), port: 0 });
     await new Promise((ok) => server.once('listening', ok));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     svc = { db: database.db, storage: new FsStorage(join(work, 'storage'), base, 'secret'), queue: { enqueueDiff: async () => undefined } };
     queue = new InlineQueue((id) => processBuildDiffs(svc, id));
     svc.queue = queue;
-    handler = createApp(svc, { review: { auth, cipher: new TokenCipher('session-secret'), publicUrl: base } }).fetch;
+    useAccess('write');
   });
 
   beforeEach(async () => {
@@ -95,6 +100,7 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     projectId = created.project.id;
     auth.perms = new Map([['alice', 'write'], ['bob', 'write']]);
     auth.admins = new Set(['alice']);
+    useAccess('write');
   });
 
   afterAll(async () => {
@@ -175,7 +181,7 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     expect((await statusOf(pr.id)).build.status).toBe('passed');
   });
 
-  it('serves problems with their screenshot, reviews them, and lets only admins change the setting', async () => {
+  it('serves problems with their screenshot and reviews them', async () => {
     await setMode('fail');
     await send({ violations: [] }, { commit: 'aaa0001' });
     const pr = await send({ violations: [contrast()] }, { commit: 'bbb0001', branch: 'feature', pr: 7, ancestors: ['aaa0001'] });
@@ -192,13 +198,30 @@ describe.skipIf(!enabled)('accessibility checks', () => {
     expect(((await reviewed.json()) as { build: { status: string } }).build.status).toBe('approved');
     expect((await call(alice, 'POST', `/builds/${pr.id}/a11y/review`, { decision: 'approved' })).status).toBe(400);
 
-    // Settings: admins only.
-    const bob = await signIn('bob');
-    expect(((await (await call(bob, 'GET', `/projects/${projectId}`)).json()) as { project: { canEditSettings: boolean } }).project.canEditSettings).toBe(false);
-    expect((await call(bob, 'PATCH', `/projects/${projectId}`, { a11yMode: 'off' })).status).toBe(403);
-    const changed = await call(alice, 'PATCH', `/projects/${projectId}`, { a11yMode: 'warn' });
-    expect(changed.status).toBe(200);
+  });
+
+  it('lets the server choose who may change settings', async () => {
+    auth.perms.set('carol', 'read');
+    const [alice, bob, carol] = [await signIn('alice'), await signIn('bob'), await signIn('carol')];
+    const canEdit = async (who: string) => ((await (await call(who, 'GET', `/projects/${projectId}`)).json()) as { project: { canEditSettings: boolean } }).project.canEditSettings;
+    const change = (who: string, a11yMode: string) => call(who, 'PATCH', `/projects/${projectId}`, { a11yMode });
+
+    // Default: anyone with write access.
+    expect([await canEdit(alice), await canEdit(bob), await canEdit(carol)]).toEqual([true, true, false]);
+    expect((await change(bob, 'fail')).status).toBe(200);
+    expect((await change(carol, 'off')).status).toBe(403);
+    expect((await change(bob, 'loud')).status).toBe(400);
+
+    useAccess('admin');
+    expect([await canEdit(alice), await canEdit(bob)]).toEqual([true, false]);
+    const refused = await change(bob, 'off');
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: string }).error).toBe('Only admins of acme/web can change its settings.');
+    const changed = await change(alice, 'warn');
     expect(((await changed.json()) as { project: { a11yMode: string } }).project.a11yMode).toBe('warn');
-    expect((await call(alice, 'PATCH', `/projects/${projectId}`, { a11yMode: 'loud' })).status).toBe(400);
+
+    useAccess('read');
+    expect(await canEdit(carol)).toBe(true);
+    expect((await change(carol, 'off')).status).toBe(200);
   });
 });

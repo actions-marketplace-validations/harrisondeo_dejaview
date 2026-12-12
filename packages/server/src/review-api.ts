@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createProject, projectsForRepo } from './auth.ts';
 import { buildCounts, countsForBuilds, reviewA11yIssues, reviewDiffs, type BuildCounts, type Services } from './builds.ts';
 import { a11yIssue, build, diff, project, snapshot, type Build, type Project, type Session } from './db/schema.ts';
+import type { SettingsAccess } from './config.ts';
 import { HttpError } from './errors.ts';
 import { createSession, deleteSession, findSession, type AuthProvider, type Permission, type TokenCipher } from './session.ts';
 import { keys } from './storage.ts';
@@ -18,6 +19,8 @@ export interface ReviewApiOptions {
   secureCookies?: boolean;
   /** Where to install the GitHub App, for the "New project" page. */
   installUrl?: () => Promise<string | null>;
+  /** Who may change a project's settings. Default "write". */
+  settingsAccess?: SettingsAccess;
 }
 
 type Env = { Variables: { session: Session } };
@@ -178,22 +181,31 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     return c.json({ project: projectView(p, 'write'), token }, 201);
   });
 
-  /** Settings are for repository admins: the same people who can add the project. */
-  const isAdmin = async (c: Context<Env>, p: Project, permission: Permission) =>
-    provider.isAdmin ? provider.isAdmin(c.get('session'), p) : permission === 'write';
+  // Who may change settings is the server's choice: SETTINGS_ACCESS.
+  const settingsAccess = options.settingsAccess ?? 'write';
+  const canEditSettings = async (c: Context<Env>, p: Project, permission: Permission): Promise<boolean> => {
+    if (settingsAccess === 'read') return permission !== 'none';
+    if (settingsAccess === 'write') return permission === 'write';
+    return provider.isAdmin ? provider.isAdmin(c.get('session'), p) : permission === 'write';
+  };
+  const settingsView = async (c: Context<Env>, p: Project, permission: Permission) =>
+    ({ ...projectView(p, permission), canEditSettings: await canEditSettings(c, p, permission), settingsAccess });
 
   api.get('/projects/:id', async (c) => {
     const { project: p, permission } = await loadProject(c, c.req.param('id'));
-    return c.json({ project: { ...projectView(p, permission), canEditSettings: await isAdmin(c, p, permission) } });
+    return c.json({ project: await settingsView(c, p, permission) });
   });
 
   api.patch('/projects/:id', async (c) => {
     const { project: p, permission } = await loadProject(c, c.req.param('id'));
-    if (!(await isAdmin(c, p, permission))) throw new HttpError(403, `Only admins of ${p.repo ?? p.name} can change its settings.`);
+    if (!(await canEditSettings(c, p, permission))) {
+      const who = settingsAccess === 'admin' ? `admins of ${p.repo ?? p.name}` : `people with write access to ${p.repo ?? p.name}`;
+      throw new HttpError(403, `Only ${who} can change its settings.`);
+    }
     const input = settingsBody.parse(await c.req.json().catch(() => ({})));
     const [updated] = await svc.db.update(project).set({ a11yMode: input.a11yMode }).where(eq(project.id, p.id)).returning();
     console.log(`[projects] ${c.get('session').userLogin} set accessibility to "${input.a11yMode}" for ${p.name}`);
-    return c.json({ project: { ...projectView(updated, permission), canEditSettings: true } });
+    return c.json({ project: await settingsView(c, updated, permission) });
   });
 
   api.get('/projects/:id/builds', async (c) => {

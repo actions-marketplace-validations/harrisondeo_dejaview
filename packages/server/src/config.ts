@@ -23,7 +23,11 @@ export interface Config {
   retentionDays: number;
   /** Signs short-lived upload tokens for GitHub Actions (from SESSION_SECRET). */
   ciSecret: string;
+  /** Who may change a project's settings: anyone who can see the repository, push to it, or administer it. */
+  settingsAccess: SettingsAccess;
 }
+
+export type SettingsAccess = 'read' | 'write' | 'admin';
 
 
 /**
@@ -48,6 +52,9 @@ export interface Config {
  *                      pull request that lists the changed stories.
  *   RETENTION_DAYS     days to keep builds and their screenshots (default 30; 0 keeps everything).
  *                      The current baseline of the default branch is always kept.
+ *   SETTINGS_ACCESS    who may change a project's settings, such as accessibility checks:
+ *                      "read" (anyone who can see the repository), "write" (default: anyone who
+ *                      can push to it) or "admin" (repository admins only)
  *   WEB_DIR            built review app, default packages/web/dist
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -92,5 +99,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const retentionDays = Number(env.RETENTION_DAYS ?? 30);
   if (!Number.isInteger(retentionDays) || retentionDays < 0) throw new Error('RETENTION_DAYS must be a whole number of days (0 keeps everything)');
   const prComments = (env.PR_COMMENTS ?? 'true') !== 'false';
-  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: required('SESSION_SECRET') };
+  const settingsAccess = (env.SETTINGS_ACCESS || 'write') as SettingsAccess;
+  if (!['read', 'write', 'admin'].includes(settingsAccess)) throw new Error('SETTINGS_ACCESS must be "read", "write" or "admin"');
+  return { settingsAccess, databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: required('SESSION_SECRET') };
 }

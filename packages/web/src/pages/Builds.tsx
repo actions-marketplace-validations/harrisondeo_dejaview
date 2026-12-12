@@ -40,7 +40,7 @@ function Settings({ project, onSaved }: { project: Project; onSaved(p: Project):
             <button key={m.mode} aria-pressed={project.a11yMode === m.mode} disabled={!project.canEditSettings || saving} onClick={() => void save(m.mode)}>{m.label}</button>
           ))}
         </div>
-        <span className="sw-muted">{current.help}{!project.canEditSettings && ' Only repository admins can change this.'} Applies to new builds.</span>
+        <span className="sw-muted">{current.help}{!project.canEditSettings && ` Only ${project.settingsAccess === 'admin' ? 'repository admins' : 'people with write access to the repository'} can change this.`} Applies to new builds.</span>
       </div>
       {error && <ErrorBox error={error} />}
     </section>

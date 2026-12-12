@@ -47,6 +47,8 @@ export interface Project {
   a11yMode: A11yMode;
   /** Repository admins can change settings. Only on the project page. */
   canEditSettings?: boolean;
+  /** Who may change settings on this server. Only on the project page. */
+  settingsAccess?: 'read' | 'write' | 'admin';
   latestBuild?: BuildSummary | null;
 }
 

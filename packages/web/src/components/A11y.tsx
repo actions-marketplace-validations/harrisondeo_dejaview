@@ -174,7 +174,7 @@ export function A11yReview(props: {
           <div className="sw-a11y-note">
             {props.mode === 'fail'
               ? 'These problems are only warnings: their stories are marked "todo" in Storybook.'
-              : 'Warnings only: this project does not fail builds on accessibility problems. Admins can change this on the project page.'}
+              : 'Warnings only: this project does not fail builds on accessibility problems. You can change this on the project page.'}
           </div>
         )}
         <nav className="sw-list" aria-label="Stories with accessibility problems">

@@ -325,6 +325,7 @@ repository root. `.env.example` has working values for your own computer.
 | `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
 | `SIGNING_SECRET` | No | A long random string | Signs Snapwise's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
 | `RETENTION_DAYS` | No | `30` | Days to keep builds and their screenshots. Default `30`. `0` keeps everything. See [Old builds and screenshots](#old-builds-and-screenshots) |
+| `SETTINGS_ACCESS` | No | `admin` | Who can change a project's settings, such as [accessibility checks](#accessibility-checks): `read` (anyone who can see the repository), `write` (default: anyone who can push to it) or `admin` (repository admins only) |
 
 The `snapwise` command uses:
 
@@ -490,8 +491,10 @@ contrast, missing labels and wrong heading order.
 Snapwise only reports **new** problems: problems the baseline did not have. A
 problem is one rule broken by one element, in one story at one screen size.
 
-Each project has a setting on its page in the review app. Only admins of the
-repository can change it. It applies to new builds.
+Each project has a setting on its page in the review app. It applies to new
+builds. By default, anyone with write access to the repository can change it.
+The server's `SETTINGS_ACCESS` setting chooses who can: `read`, `write` or
+`admin`.
 
 | Setting | What new problems do |
 | --- | --- |

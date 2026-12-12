@@ -37,6 +37,7 @@ const appOptions = (config: Config, checks: GitHubChecks | null): AppOptions => 
   review: {
     auth: config.auth, cipher: config.cipher, publicUrl: config.publicUrl,
     installUrl: checks ? () => checks.installUrl() : undefined,
+    settingsAccess: config.settingsAccess,
   },
   webDir: config.webDir,
   oidc: { verifier: new GitHubOidcVerifier({ audience: config.publicUrl }), secret: config.ciSecret, publicUrl: config.publicUrl },
