@@ -1,4 +1,4 @@
-# Build and publish the Docker images
+# Build and publish the images
 
 Do this on your laptop. It builds the Snapwise images and pushes them to
 GitHub Container Registry (ghcr.io). Your server then pulls them.
@@ -14,8 +14,10 @@ GitHub Container Registry (ghcr.io). Your server then pulls them.
 
 ## What you need
 
-- Docker Desktop (or Docker Engine), running.
-- This repository on your laptop: `git clone https://github.com/harrisondeo/pixelproof.git`
+- Docker Desktop (or Docker Engine), running. Or Podman: on macOS and Windows,
+  run `podman machine start` first. On Linux, install `qemu-user-static` to
+  build for ARM on an Intel/AMD computer.
+- This repository on your laptop: `git clone https://github.com/harrisondeo/snapwise.git`
 - A GitHub personal access token (classic) with the scopes `write:packages` and `read:packages`.
   Create it at **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**.
 
@@ -27,6 +29,8 @@ GitHub Container Registry (ghcr.io). Your server then pulls them.
    echo "<your token>" | docker login ghcr.io -u <your GitHub user> --password-stdin
    ```
 
+   With Podman, run `podman login` in the same way.
+
 2. In the repository folder, get the newest code and run the script:
 
    ```bash
@@ -34,7 +38,7 @@ GitHub Container Registry (ghcr.io). Your server then pulls them.
    scripts/publish-images.sh
    ```
 
-   The script builds both images for Intel/AMD and ARM servers, then pushes
+   The script uses Docker if it is running, else Podman. It builds both images for Intel/AMD and ARM servers, then pushes
    them. The first run takes some minutes.
 
 3. Check the result on GitHub: **your profile → Packages**. You see
@@ -66,8 +70,9 @@ server. See [Update Snapwise](self-hosting.md#update-snapwise).
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `GHCR_OWNER` | `harrisondeo` | The GitHub user or organisation that owns the images |
+| `ENGINE` | Docker if it is running, else Podman | `docker` or `podman`, to choose one |
 | `PLATFORMS` | `linux/amd64,linux/arm64` | The platforms to build |
-| `EXTRA_BUILD_ARGS` | — | Extra `docker build` options, for example `--build-arg HTTPS_PROXY=http://proxy:3128` |
+| `EXTRA_BUILD_ARGS` | — | Extra build options, for example `--build-arg HTTPS_PROXY=http://proxy:3128` |
 
 Example: `GHCR_OWNER=my-org scripts/publish-images.sh`
 
