@@ -22,6 +22,44 @@ export interface SnapshotRecord {
   width: number;
   height: number;
   flaky: boolean;
+  /**
+   * Accessibility problems axe-core found in the story. Missing when the
+   * check did not run: turned off for the story, or with --no-a11y.
+   */
+  a11y?: A11yResult;
+}
+
+/** Severity, as axe-core reports it. */
+export type A11yImpact = 'minor' | 'moderate' | 'serious' | 'critical';
+
+/** One element that breaks a rule. */
+export interface A11yNode {
+  /** CSS selector for the element, from axe-core. With frames, the parts are joined with " >>> ". */
+  target: string;
+  /** The element's HTML, shortened. */
+  html: string;
+  /** Where the element is in the screenshot, in screenshot pixels. Missing when it is not on it. */
+  box?: Region;
+}
+
+/** One broken rule, with the elements that break it. */
+export interface A11yViolation {
+  /** axe-core rule id, such as "color-contrast". */
+  rule: string;
+  impact: A11yImpact | null;
+  /** What the rule asks for, in a sentence. */
+  help: string;
+  helpUrl: string;
+  nodes: A11yNode[];
+}
+
+export interface A11yResult {
+  violations: A11yViolation[];
+  /**
+   * The story is marked as a known problem in Storybook (parameters.a11y.test
+   * is "todo"): its problems are shown, but never fail a build.
+   */
+  todo?: boolean;
 }
 
 export interface CaptureManifest {

@@ -4,9 +4,48 @@ import { api, useApi } from '../api.ts';
 import { Shell } from '../components/Shell.tsx';
 import { BuildCountsText, EmptyState, ErrorBox, Spinner, StatusBadge } from '../components/ui.tsx';
 import { shortSha, timeAgo } from '../format.ts';
-import type { BuildSummary, Project } from '../types.ts';
+import type { A11yMode, BuildSummary, Project } from '../types.ts';
 
 interface Page { builds: BuildSummary[]; nextBefore: number | null }
+
+const A11Y_MODES: { mode: A11yMode; label: string; help: string }[] = [
+  { mode: 'off', label: 'Off', help: 'New accessibility problems are not shown.' },
+  { mode: 'warn', label: 'Warn', help: 'New accessibility problems are shown as warnings. Builds still pass.' },
+  { mode: 'fail', label: 'Fail', help: 'New accessibility problems need review, like visual changes. The check stays red until each one is accepted.' },
+];
+
+/** The project's settings. Only repository admins can change them. */
+function Settings({ project, onSaved }: { project: Project; onSaved(p: Project): void }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const save = async (a11yMode: A11yMode) => {
+    if (a11yMode === project.a11yMode) return;
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved((await api<{ project: Project }>(`/projects/${project.id}`, { method: 'PATCH', body: { a11yMode } })).project);
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const current = A11Y_MODES.find((m) => m.mode === project.a11yMode)!;
+  return (
+    <section className="sw-settings" aria-label="Settings">
+      <div className="row">
+        <strong>Accessibility checks</strong>
+        <div className="sw-seg" role="group" aria-label="Accessibility checks">
+          {A11Y_MODES.map((m) => (
+            <button key={m.mode} aria-pressed={project.a11yMode === m.mode} disabled={!project.canEditSettings || saving} onClick={() => void save(m.mode)}>{m.label}</button>
+          ))}
+        </div>
+        <span className="sw-muted">{current.help}{!project.canEditSettings && ' Only repository admins can change this.'} Applies to new builds.</span>
+      </div>
+      {error && <ErrorBox error={error} />}
+    </section>
+  );
+}
 
 export function BuildsPage() {
   const { id } = useParams();
@@ -39,6 +78,7 @@ export function BuildsPage() {
           <h1 className="sw-title">{p?.name ?? 'Builds'}</h1>
           {p?.repo && <span className="sw-muted">{p.repo} · default branch {p.defaultBranch}</span>}
         </div>
+        {p && <Settings project={p} onSaved={(updated) => project.setData((prev) => prev && { project: { ...prev.project, ...updated } })} />}
         {first.error ? <ErrorBox error={first.error} onRetry={first.reload} />
           : !first.data ? <Spinner />
           : !builds.length ? (

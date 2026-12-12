@@ -34,6 +34,22 @@ const createBuildBody = z.object({
 
 const missingBody = z.object({ hashes: z.array(hash).max(50_000) });
 
+const region = z.object({ x: z.number().int().min(0), y: z.number().int().min(0), width: z.number().int().positive(), height: z.number().int().positive() });
+const a11yResult = z.object({
+  todo: z.boolean().optional(),
+  violations: z.array(z.object({
+    rule: z.string().min(1).max(200),
+    impact: z.enum(['minor', 'moderate', 'serious', 'critical']).nullable(),
+    help: z.string().max(1000),
+    helpUrl: z.string().max(1000),
+    nodes: z.array(z.object({
+      target: z.string().max(2000),
+      html: z.string().max(2000),
+      box: region.optional(),
+    })).max(200),
+  })).max(200),
+});
+
 const snapshotsBody = z.object({
   shard: z.number().int().min(1),
   snapshots: z.array(z.object({
@@ -45,6 +61,7 @@ const snapshotsBody = z.object({
     width: z.number().int().positive(),
     height: z.number().int().positive(),
     flaky: z.boolean().default(false),
+    a11y: a11yResult.optional(),
   })).max(50_000),
 });
 

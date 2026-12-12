@@ -12,6 +12,7 @@
   "dependencies": {
     "@snapwise/core": "0.1.0",
     "@snapwise/theme": "0.1.0",
+    "axe-core": "4.14.1",
     "commander": "^15.1.0",
     "playwright-core": "1.63.0"
   }

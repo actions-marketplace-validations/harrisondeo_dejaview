@@ -17,7 +17,14 @@ export interface BuildCounts {
   pending: number;
   approved: number;
   rejected: number;
+  a11yNew: number;
+  a11yPending: number;
+  a11yAccepted: number;
+  a11yRejected: number;
+  a11yWarnings: number;
 }
+
+export type A11yMode = 'off' | 'warn' | 'fail';
 
 export interface BuildSummary {
   id: string;
@@ -37,11 +44,14 @@ export interface Project {
   repo: string | null;
   defaultBranch: string;
   permission: Permission;
+  a11yMode: A11yMode;
+  /** Repository admins can change settings. Only on the project page. */
+  canEditSettings?: boolean;
   latestBuild?: BuildSummary | null;
 }
 
 export interface BuildDetail {
-  build: BuildSummary & { storybookUrl: string | null; error: string | null; shardTotal: number; shardsCompleted: number };
+  build: BuildSummary & { storybookUrl: string | null; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: A11yMode | null };
   base: { id: string; number: number; commitSha: string; branch: string } | null;
   project: Project;
 }
@@ -64,4 +74,26 @@ export interface Diff {
   decidedBy: string | null;
   decidedAt: string | null;
   urls: { base: string | null; head: string | null; diff: string | null; mask: string | null; heatmap?: string | null };
+}
+
+export interface A11yIssue {
+  id: string;
+  storyId: string;
+  title: string;
+  name: string;
+  viewport: string;
+  rule: string;
+  impact: 'minor' | 'moderate' | 'serious' | 'critical' | null;
+  help: string;
+  helpUrl: string;
+  target: string;
+  html: string;
+  box: Region | null;
+  /** Needs a decision; otherwise it is a warning. */
+  blocking: boolean;
+  decision: Decision;
+  autoApproved: boolean;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  image: { url: string; width: number; height: number } | null;
 }

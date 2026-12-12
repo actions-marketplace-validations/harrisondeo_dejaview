@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { A11yImpact, A11yResult } from '@snapwise/core';
 import {
   bigint, bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
@@ -15,6 +16,8 @@ export const buildStatus = pgEnum('build_status', [
 
 export const diffKind = pgEnum('diff_kind', ['changed', 'new', 'removed']);
 export const decision = pgEnum('decision', ['pending', 'approved', 'rejected']);
+/** What new accessibility problems do: nothing, show as warnings, or need review like visual changes. */
+export const a11yMode = pgEnum('a11y_mode', ['off', 'warn', 'fail']);
 
 export const project = pgTable('project', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -27,6 +30,7 @@ export const project = pgTable('project', {
   githubInstallationId: integer('github_installation_id'),
   /** GitHub's id for the repository. Guards token-free CI uploads if the name is reused. */
   githubRepoId: bigint('github_repo_id', { mode: 'number' }),
+  a11yMode: a11yMode('a11y_mode').notNull().default('warn'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -45,6 +49,8 @@ export const build = pgTable('build', {
   shardsCompleted: integer('shards_completed').array().notNull().default(sql`'{}'::int[]`),
   storybookUrl: text('storybook_url'),
   checkRunId: text('check_run_id'),
+  /** The project's accessibility setting when the build was compared. Null for builds made before the check existed. */
+  a11yMode: a11yMode('a11y_mode'),
   error: text('error'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp('completed_at', { withTimezone: true }),
@@ -77,6 +83,8 @@ export const snapshot = pgTable('snapshot', {
   width: integer('width').notNull(),
   height: integer('height').notNull(),
   flaky: boolean('flaky').notNull().default(false),
+  /** What axe-core found. Null when the check did not run. */
+  a11y: jsonb('a11y').$type<A11yResult>(),
 }, (t) => [
   uniqueIndex('snapshot_build_story_viewport').on(t.buildId, t.storyId, t.viewport),
   index('snapshot_image').on(t.imageHash),
@@ -111,6 +119,36 @@ export const diff = pgTable('diff', {
   index('diff_head_hash').on(t.headHash),
 ]);
 
+/**
+ * An accessibility problem that is new in a build: one rule broken by one
+ * element of one story at one viewport. Problems the base build already had
+ * get no row.
+ */
+export const a11yIssue = pgTable('a11y_issue', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  buildId: uuid('build_id').notNull().references(() => build.id, { onDelete: 'cascade' }),
+  storyId: text('story_id').notNull(),
+  title: text('title').notNull(),
+  name: text('name').notNull(),
+  viewport: text('viewport').notNull(),
+  rule: text('rule').notNull(),
+  impact: text('impact').$type<A11yImpact>(),
+  help: text('help').notNull(),
+  helpUrl: text('help_url').notNull(),
+  target: text('target').notNull(),
+  html: text('html').notNull(),
+  box: jsonb('box').$type<Region>(),
+  /** Needs a decision before the build passes: the project fails on new problems, and the story is not marked "todo". */
+  blocking: boolean('blocking').notNull(),
+  decision: decision('decision').notNull().default('pending'),
+  autoApproved: boolean('auto_approved').notNull().default(false),
+  decidedBy: text('decided_by'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+}, (t) => [
+  uniqueIndex('a11y_issue_key').on(t.buildId, t.storyId, t.viewport, t.rule, t.target),
+  index('a11y_issue_story').on(t.storyId, t.viewport, t.rule),
+]);
+
 export const review = pgTable('review', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   diffId: uuid('diff_id').notNull().references(() => diff.id, { onDelete: 'cascade' }),
@@ -123,6 +161,8 @@ export type Project = typeof project.$inferSelect;
 export type Build = typeof build.$inferSelect;
 export type Snapshot = typeof snapshot.$inferSelect;
 export type Diff = typeof diff.$inferSelect;
+export type A11yIssue = typeof a11yIssue.$inferSelect;
+export type A11yMode = Project['a11yMode'];
 export type BuildStatus = Build['status'];
 
 /** A signed-in person. The cookie holds only the random id. */

@@ -25,6 +25,7 @@ program
   .option('--verify', 'capture twice and flag stories that differ', false)
   .option('--timeout <ms>', 'per-story timeout', '30000')
   .option('--crop-padding <px>', 'space kept around cropped component stories', '8')
+  .option('--no-a11y', 'skip the accessibility check')
   .action(async (opts) => {
     const { failures } = await capture({
       storybook: opts.storybook,
@@ -37,6 +38,7 @@ program
       verify: opts.verify,
       timeoutMs: Number(opts.timeout),
       cropPadding: Number(opts.cropPadding),
+      a11y: opts.a11y,
       log: console.log,
     });
     if (failures.length) process.exitCode = 1;
@@ -112,6 +114,7 @@ program
       const outcome = outcomeFor(result);
       // In GitHub Actions, these lines become an annotation on the pull request.
       const inActions = process.env.GITHUB_ACTIONS === 'true';
+      if (outcome.warning) console.log(inActions ? `::warning title=Snapwise accessibility::${outcome.warning}` : `Warning: ${outcome.warning}`);
       if (outcome.ok) {
         console.log(inActions ? `::notice title=Snapwise::${outcome.message}` : outcome.message);
       } else {

@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 import { upload } from '../../cli/src/upload.ts';
 import { createApp } from '../src/app.ts';
 import { createProject } from '../src/auth.ts';
-import { processBuildDiffs, reviewDiffs, type Services } from '../src/builds.ts';
+import { NO_COUNTS, processBuildDiffs, reviewDiffs, type Services } from '../src/builds.ts';
 import { connect, runMigrations, type Database } from '../src/db/client.ts';
 import { GitHubChecks } from '../src/github-checks.ts';
 import { MAX_ROWS, commentBodyFor } from '../src/github-comment.ts';
@@ -146,17 +146,17 @@ describe.skipIf(!enabled)('pull request checks', () => {
     const pr = await send(token, { 'a--one': GREEN, 'a--two': PURPLE }, { commit: 'bbb0001', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
     let runs = checkCalls('bbb0001');
     expect(runs.map((c) => (c.body as { status: string }).status)).toEqual(['in_progress', 'in_progress', 'completed']);
-    expect(runs.at(-1)!.body).toMatchObject({ conclusion: 'action_required', output: { title: '2 changes to review' } });
+    expect(runs.at(-1)!.body).toMatchObject({ conclusion: 'action_required', output: { title: '2 visual changes to review' } });
     expect(runs.slice(1).every((c) => c.method === 'PATCH')).toBe(true);
 
     const [diffA] = (await svc.db.execute(sql`select id from diff where build_id = ${pr.id} order by story_id`)) as unknown as { id: string }[];
     await reviewDiffs(svc, pr.id, [diffA.id], 'rejected', 'sam');
-    expect(checkCalls('bbb0001').at(-1)!.body).toMatchObject({ conclusion: 'failure', output: { title: '1 change rejected' } });
+    expect(checkCalls('bbb0001').at(-1)!.body).toMatchObject({ conclusion: 'failure', output: { title: '1 visual change rejected' } });
 
     await reviewDiffs(svc, pr.id, [diffA.id], 'approved', 'sam');
     await reviewDiffs(svc, pr.id, 'all-pending', 'approved', 'sam');
     runs = checkCalls('bbb0001');
-    expect(runs.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success', output: { title: '2 changes approved' } });
+    expect(runs.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success', output: { title: '2 visual changes approved' } });
     expect(runs.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
@@ -258,7 +258,7 @@ describe.skipIf(!enabled)('pull request checks', () => {
 
 describe('commentBodyFor', () => {
   const b = { id: 'b1', number: 3, status: 'changes', error: null } as Build;
-  const counts = { snapshots: 40, changed: 30, new: 0, removed: 0, pending: 30, approved: 0, rejected: 0 };
+  const counts = { ...NO_COUNTS, snapshots: 40, changed: 30, pending: 30 };
   const row = (i: number, title = 'Forms/Input') => ({
     id: `d${i}`, title, name: `State ${String(i).padStart(2, '0')}`, viewport: '1280x800', kind: 'changed' as const,
     changedPercent: 1.5, decision: 'pending' as const, decidedBy: null, autoApproved: false,

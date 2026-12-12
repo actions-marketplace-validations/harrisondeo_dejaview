@@ -14,6 +14,8 @@ yourself, so there is no limit on the number of screenshots.
 - Shows changes three ways: side by side, a slider, and a red highlight.
 - Lets people with write access to the GitHub repository approve or reject each change.
 - Remembers approvals: you approve a change one time, not again on every push.
+- Checks every story for accessibility problems with axe-core, and shows the new
+  ones as warnings or as changes to review. See [Accessibility checks](#accessibility-checks).
 
 ## Status
 
@@ -353,6 +355,7 @@ Useful options for `capture`:
 | `--exclude 'legacy-*'` | — | Skips stories whose ID matches |
 | `--verify` | Off | Takes each screenshot two times and marks stories that change between them as flaky |
 | `--crop-padding 8` | `8` | Space in pixels around cropped component stories |
+| `--no-a11y` | — | Skips the accessibility check |
 
 Useful options for `upload`:
 
@@ -457,7 +460,7 @@ a link straight to it in the review app.
 > </details>
 
 The comment is updated, not posted again, when people review and on every
-new build. A pull request without visual changes gets no comment. The
+new build. A pull request without visual changes or accessibility warnings gets no comment. The
 comment has no screenshots: they stay private in Snapwise. Set
 `PR_COMMENTS=false` to turn it off.
 
@@ -476,6 +479,52 @@ rule only compares with a person's own approval, never with an approval that
 was carried over, so small differences cannot add up over many builds into a
 change nobody looked at. After a merge, the build on `main` keeps the
 approvals in the same way.
+
+## Accessibility checks
+
+After each screenshot, Snapwise checks the story with
+[axe-core](https://github.com/dequelabs/axe-core), the same checker as
+Storybook's accessibility add-on. It finds problems such as low colour
+contrast, missing labels and wrong heading order.
+
+Snapwise only reports **new** problems: problems the baseline did not have. A
+problem is one rule broken by one element, in one story at one screen size.
+
+Each project has a setting on its page in the review app. Only admins of the
+repository can change it. It applies to new builds.
+
+| Setting | What new problems do |
+| --- | --- |
+| Off | Nothing. They are not shown |
+| Warn (default) | They show in the review app, the pull request comment and the CI log as warnings. Builds still pass |
+| Fail | They need review, like visual changes. The check stays red until each one is accepted. A rejected problem fails the build |
+
+In the review app, open the **Accessibility** tab of a build. Each problem
+shows the rule, how serious it is, a link that explains how to fix it, and
+the element, outlined on the screenshot.
+
+Accepting a problem covers only that rule on that element. On later pushes to
+the same pull request, Snapwise keeps the decision only for exactly the same
+problem. A new element, or another rule, needs a new review. After a merge,
+the build on `main` has the problems too, so they are no longer new.
+
+Snapwise reads the same story settings as Storybook's accessibility add-on:
+
+| In `parameters.a11y` | What Snapwise does |
+| --- | --- |
+| `test: 'off'` or `disable: true` | Does not check the story |
+| `test: 'todo'` | Checks the story, but its problems are only warnings, also with the Fail setting |
+| `config`, `options`, `context` | Passes them to axe-core, like the add-on |
+
+Good to know:
+
+- When the baseline was taken before the check existed, or with `--no-a11y`,
+  every problem counts as new. Run a build on `main` first.
+- If axe-core cannot check a story, Snapwise shows that as a problem, so a
+  story is never skipped without anyone seeing it.
+- The local `compare-local` report does not show accessibility problems.
+- An automated check finds only part of all accessibility problems. It does
+  not replace testing with a keyboard and a screen reader.
 
 ### Old builds and screenshots
 

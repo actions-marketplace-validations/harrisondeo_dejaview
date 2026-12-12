@@ -24,12 +24,15 @@ COPY packages/theme packages/theme
 COPY packages/cli packages/cli
 
 # playwright-core stays outside the bundle: it loads its own files at run time.
+# axe-core's script is read from disk and put into each story's page.
 RUN npx esbuild packages/cli/src/index.ts --bundle --platform=node --format=esm --target=node22 \
       --external:playwright-core --outfile=/out/snapwise.mjs \
       --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
  && cp packages/theme/src/theme.css /out/theme.css \
  && mkdir -p /out/node_modules \
- && cp -r node_modules/playwright-core /out/node_modules/
+ && cp -r node_modules/playwright-core /out/node_modules/ \
+ && mkdir -p /out/node_modules/axe-core \
+ && cp node_modules/axe-core/package.json node_modules/axe-core/axe.min.js /out/node_modules/axe-core/
 
 # 2. The image: Ubuntu 24.04 with Node.js, git, and only Chromium's headless
 #    shell (the browser Playwright uses for screenshots) and its fonts.

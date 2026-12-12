@@ -83,6 +83,9 @@ required check. See
 | Pull request | Compares with the newest accepted build on the main branch. Fails while changes wait for review or when a change was rejected. Approvals carry over to re-runs and new pushes |
 | Push and other events | Uploads the build, waits for the result, and prints it. Does not fail on changes. A build on the main branch becomes the new baseline when it has no changes, or when all of its changes are approved |
 
+New accessibility problems show as a warning on the run, or fail it, depending
+on the project's [accessibility setting](../README.md#accessibility-checks).
+
 Each run and each re-run makes its own build. The step also writes a short
 summary with a link to the review on the run's page. With the GitHub App set
 up on the server, the pull request also gets a
@@ -99,7 +102,7 @@ up on the server, the pull request also gets a
 | `viewports` | `1280x800` | Screen sizes, comma-separated `WIDTHxHEIGHT` |
 | `fail-on-changes` | `true` | On pull requests, fail while changes wait for review. `false` only reports them |
 | `shard` | empty | This job's part of a big Storybook, for example `1/4`. See [Split a big Storybook](#split-a-big-storybook) |
-| `capture-args` | empty | More options for `snapwise capture`, separated by spaces, without quotes. For example `--exclude *--loading --timeout 60000` |
+| `capture-args` | empty | More options for `snapwise capture`, separated by spaces, without quotes. For example `--exclude *--loading --timeout 60000`. Add `--no-a11y` to skip the accessibility check |
 | `base-branch` | the repository's default branch | The branch that holds the baseline |
 | `cli-image` | `ghcr.io/harrisondeo/snapwise-cli:latest` | The CLI image. Pin a version with a `sha-…` tag |
 | `registry-token` | `github.token` | Token to pull the CLI image from ghcr.io |

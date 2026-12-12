@@ -4,8 +4,9 @@ import { api, useApi } from '../api.ts';
 import { Shell } from '../components/Shell.tsx';
 import { ConfirmDialog, ErrorBox, Icon, Spinner, StatusBadge, EmptyState } from '../components/ui.tsx';
 import { Viewer, ViewerToolbar, type ViewSettings } from '../components/Viewer.tsx';
+import { A11yReview } from '../components/A11y.tsx';
 import { plural, shortSha, timeAgo } from '../format.ts';
-import type { BuildDetail, BuildSummary, Decision, Diff } from '../types.ts';
+import type { A11yIssue, A11yMode, BuildDetail, BuildSummary, Decision, Diff } from '../types.ts';
 
 type Filter = 'pending' | 'approved' | 'rejected' | 'all';
 const FILTERS: { key: Filter; label: string }[] = [
@@ -45,6 +46,11 @@ export function ReviewPage() {
   const detail = useApi<BuildDetail>(`/builds/${id}`);
   const diffsRes = useApi<{ diffs: Diff[] }>(`/builds/${id}/diffs`);
   const diffs = useMemo(() => diffsRes.data?.diffs ?? [], [diffsRes.data]);
+  const a11yRes = useApi<{ mode: A11yMode | null; issues: A11yIssue[] }>(`/builds/${id}/a11y`);
+  const issues = useMemo(() => a11yRes.data?.issues ?? [], [a11yRes.data]);
+  const [tabChoice, setTab] = useState<'visual' | 'a11y' | null>(null);
+  // Accessibility when the link asks for it or there are no visual changes to show.
+  const tab = issues.length && (!diffs.length || (tabChoice ?? (params.get('tab') === 'a11y' ? 'a11y' : 'visual')) === 'a11y') ? 'a11y' : 'visual';
 
   const [filter, setFilter] = useState<Filter | null>(null);
   const [query, setQuery] = useState('');
@@ -108,6 +114,21 @@ export function ReviewPage() {
     }
   };
 
+  const reviewA11y = async (decision: Decision, issueIds: string[]) => {
+    if (!canReview || busy || !issueIds.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ build: BuildSummary }>(`/builds/${id}/a11y/review`, { method: 'POST', body: { decision, issueIds } });
+      applyBuild(res.build);
+      a11yRes.reload();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const reviewCurrent = (decision: Decision) => {
     if (current && !current.autoApproved) void review(decision, { diffIds: [current.id] });
   };
@@ -120,7 +141,7 @@ export function ReviewPage() {
       if (e.key === 'Escape') t.blur();
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || confirm) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || confirm || tab === 'a11y') return;
     const k = e.key.toLowerCase();
     if (k === 'j') select(visible[index + 1]);
     else if (k === 'k') select(visible[index - 1]);
@@ -157,12 +178,24 @@ export function ReviewPage() {
     { label: build ? `Build #${build.number}` : '…' },
   ];
 
-  if (detail.error || diffsRes.error) {
-    return <Shell crumbs={crumbs}><main className="sw-page"><ErrorBox error={(detail.error ?? diffsRes.error)!} onRetry={() => { detail.reload(); diffsRes.reload(); }} /></main></Shell>;
+  if (detail.error || diffsRes.error || a11yRes.error) {
+    return <Shell crumbs={crumbs}><main className="sw-page"><ErrorBox error={(detail.error ?? diffsRes.error ?? a11yRes.error)!} onRetry={() => { detail.reload(); diffsRes.reload(); a11yRes.reload(); }} /></main></Shell>;
   }
-  if (!build || !diffsRes.data) return <Shell crumbs={crumbs}><main className="sw-page"><Spinner /></main></Shell>;
+  if (!build || !diffsRes.data || !a11yRes.data) return <Shell crumbs={crumbs}><main className="sw-page"><Spinner /></main></Shell>;
 
-  const actions = canReview && pendingCount > 0 && (
+  const a11yPending = issues.filter((i) => i.blocking && !i.autoApproved && i.decision === 'pending').length;
+  const tabs = issues.length > 0 && (
+    <div className="sw-seg sw-tabs" role="tablist" aria-label="What to review">
+      <button role="tab" aria-pressed={tab === 'visual'} aria-selected={tab === 'visual'} disabled={!diffs.length} onClick={() => setTab('visual')}>
+        Visual<span className="n">{diffs.length}</span>
+      </button>
+      <button role="tab" aria-pressed={tab === 'a11y'} aria-selected={tab === 'a11y'} onClick={() => setTab('a11y')}>
+        Accessibility<span className={`n${a11yPending ? ' attention' : ''}`}>{issues.length}</span>
+      </button>
+    </div>
+  );
+
+  const actions = tab === 'visual' && canReview && pendingCount > 0 && (
     <button className="sw-button approve" disabled={busy} onClick={() => setConfirm({ count: pendingCount })}>
       <Icon name="check" />Approve all {pendingCount}
     </button>
@@ -189,12 +222,15 @@ export function ReviewPage() {
           {build.status === 'uploading' ? `${build.shardsCompleted} of ${build.shardTotal} shards uploaded.` : 'This page updates when it is done.'}
           <div style={{ marginTop: 12 }}><button className="sw-button" onClick={() => { detail.reload(); diffsRes.reload(); }}>Refresh</button></div>
         </EmptyState>
-      ) : !diffs.length ? (
+      ) : !diffs.length && !issues.length ? (
         <EmptyState title="No visual changes">All {plural(build.counts.snapshots, 'snapshot')} match the baseline.</EmptyState>
+      ) : tab === 'a11y' ? (
+        <A11yReview issues={issues} mode={a11yRes.data.mode} canReview={canReview} busy={busy} tabs={tabs} onReview={(d, ids) => void reviewA11y(d, ids)} />
       ) : (
         <div className="sw-body">
           <aside className="sw-sidebar">
             <div className="tools">
+              {tabs}
               <label className="sw-input"><Icon name="search" /><input ref={searchRef} type="search" placeholder="Filter stories" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
               <div className="sw-filters">
                 {FILTERS.map((f) => (

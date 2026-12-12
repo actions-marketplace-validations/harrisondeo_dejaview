@@ -4,8 +4,9 @@ import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { PNG } from 'pngjs';
 import {
   compareImages, fetchStoryIndex, filterStories, shardStories, sha256,
-  type CaptureManifest, type SnapshotRecord, type StoryEntry, type Viewport,
+  type A11yResult, type CaptureManifest, type SnapshotRecord, type StoryEntry, type Viewport,
 } from '@snapwise/core';
+import { checkAccessibility, checkFailed } from './a11y.ts';
 import { serveStatic } from './serve.ts';
 
 export interface CaptureOptions {
@@ -21,6 +22,8 @@ export interface CaptureOptions {
   timeoutMs?: number;
   /** Space in px kept around cropped component stories. Default 8. */
   cropPadding?: number;
+  /** Check each story with axe-core. Default true. */
+  a11y?: boolean;
   /** Fixed time for Date.now() and new Date() in stories. */
   fixedTime?: string;
   log?: (msg: string) => void;
@@ -82,7 +85,10 @@ async function isDirectory(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null))?.isDirectory() ?? false;
 }
 
-async function captureStory(page: Page, baseUrl: string, story: StoryEntry, timeoutMs: number, padding: number): Promise<Buffer> {
+/** A screenshot, and where it starts on the page. */
+interface Shot { png: Buffer; origin: { x: number; y: number } }
+
+async function captureStory(page: Page, baseUrl: string, story: StoryEntry, timeoutMs: number, padding: number): Promise<Shot> {
   const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`;
   await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
   const state = await page.waitForFunction(
@@ -107,15 +113,19 @@ async function captureStory(page: Page, baseUrl: string, story: StoryEntry, time
 
   const mode = await captureModeFor(page, story);
   const shot = { animations: 'disabled' as const, caret: 'hide' as const };
+  let origin = { x: 0, y: 0 };
   const take = async (): Promise<Buffer> => {
+    origin = { x: 0, y: 0 };
     if (mode === 'page') return page.screenshot({ ...shot, fullPage: true });
     if (mode === 'viewport') return page.screenshot(shot);
     const clip = await contentBox(page, padding);
     // Nothing visible to measure (empty story or only a portal): take the page.
     if (!clip) return page.screenshot({ ...shot, fullPage: true });
+    origin = { x: clip.x, y: clip.y };
     return page.screenshot({ ...shot, fullPage: true, clip });
   };
-  return stableScreenshot(take, page);
+  const png = await stableScreenshot(take, page);
+  return { png, origin };
 }
 
 /** How many screenshots to try before giving up on two identical ones in a row. */
@@ -233,7 +243,10 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
         const page = await context.newPage();
         for (let story = queue.shift(); story; story = queue.shift()) {
           try {
-            const shoot = async () => normalisePng(await captureStory(page, baseUrl, story, timeoutMs, padding));
+            const shoot = async () => {
+              const { png, origin } = await captureStory(page, baseUrl, story, timeoutMs, padding);
+              return { ...normalisePng(png), origin };
+            };
             let shot = await shoot();
             let flaky = false;
             if (options.verify) {
@@ -244,10 +257,19 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
                 shot = await shoot();
               }
             }
-            const { png, hash, width, height } = shot;
+            const { png, hash, width, height, origin } = shot;
             const file = `images/${snapshotKey(story.id, viewport.name)}.png`;
             await writeFile(join(options.outDir, file), png);
-            snapshots.push({ storyId: story.id, title: story.title, name: story.name, viewport: viewport.name, hash, file, width, height, flaky });
+            // After the screenshot, so the check cannot change what it shows.
+            let a11y: A11yResult | undefined;
+            if (options.a11y !== false) {
+              a11y = await checkAccessibility(page, story.id, origin, { width, height }, timeoutMs).catch((err: unknown) => {
+                const error = err instanceof Error ? err.message.split('\n')[0] : String(err);
+                log(`  accessibility check failed: ${story.id} @ ${viewport.name}: ${error}`);
+                return checkFailed(error);
+              });
+            }
+            snapshots.push({ storyId: story.id, title: story.title, name: story.name, viewport: viewport.name, hash, file, width, height, flaky, ...(a11y ? { a11y } : {}) });
           } catch (err) {
             const error = err instanceof Error ? err.message.split('\n')[0] : String(err);
             failures.push({ storyId: story.id, viewport: viewport.name, error });
@@ -273,5 +295,10 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
   };
   await writeFile(join(options.outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   log(`Captured ${snapshots.length} snapshots, ${failures.length} failed, ${snapshots.filter((s) => s.flaky).length} flaky`);
+  if (options.a11y !== false) {
+    const issues = snapshots.reduce((n, s) => n + (s.a11y?.violations.reduce((m, v) => m + v.nodes.length, 0) ?? 0), 0);
+    const withIssues = snapshots.filter((s) => s.a11y?.violations.length).length;
+    log(`Accessibility: ${issues} ${issues === 1 ? 'problem' : 'problems'} in ${withIssues} of ${snapshots.length} snapshots`);
+  }
   return { manifest, failures };
 }

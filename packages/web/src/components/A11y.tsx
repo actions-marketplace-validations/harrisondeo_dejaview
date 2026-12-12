@@ -1,0 +1,251 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { plural, timeAgo } from '../format.ts';
+import type { A11yIssue, A11yMode, Decision } from '../types.ts';
+import { EmptyState, Icon } from './ui.tsx';
+
+/** All problems of one story at one viewport. */
+export interface A11yStory {
+  key: string;
+  title: string;
+  name: string;
+  viewport: string;
+  issues: A11yIssue[];
+}
+
+/** One broken rule in a story, with its elements. */
+interface RuleGroup {
+  rule: string;
+  impact: A11yIssue['impact'];
+  help: string;
+  helpUrl: string;
+  issues: A11yIssue[];
+}
+
+export function groupA11yStories(issues: A11yIssue[]): A11yStory[] {
+  const out = new Map<string, A11yStory>();
+  for (const i of issues) {
+    const key = `${i.storyId}\u0000${i.viewport}`;
+    if (!out.has(key)) out.set(key, { key, title: i.title, name: i.name, viewport: i.viewport, issues: [] });
+    out.get(key)!.issues.push(i);
+  }
+  return [...out.values()];
+}
+
+const IMPACT_ORDER = { critical: 0, serious: 1, moderate: 2, minor: 3 } as const;
+const impactRank = (i: A11yIssue['impact']) => (i ? IMPACT_ORDER[i] : 4);
+
+function rulesOf(story: A11yStory): RuleGroup[] {
+  const out = new Map<string, RuleGroup>();
+  for (const i of story.issues) {
+    if (!out.has(i.rule)) out.set(i.rule, { rule: i.rule, impact: i.impact, help: i.help, helpUrl: i.helpUrl, issues: [] });
+    out.get(i.rule)!.issues.push(i);
+  }
+  return [...out.values()].sort((a, b) => impactRank(a.impact) - impactRank(b.impact) || a.rule.localeCompare(b.rule));
+}
+
+export function ImpactBadge({ impact }: { impact: A11yIssue['impact'] }) {
+  return <span className={`sw-badge impact-${impact ?? 'unknown'}`}>{impact ? impact[0].toUpperCase() + impact.slice(1) : 'Check failed'}</span>;
+}
+
+/** The story's overall state, for the list: anything rejected, anything waiting, or all decided. */
+function storyState(s: A11yStory): 'warning' | Decision {
+  const blocking = s.issues.filter((i) => i.blocking && !i.autoApproved);
+  if (!blocking.length) return 'warning';
+  if (blocking.some((i) => i.decision === 'rejected')) return 'rejected';
+  if (blocking.some((i) => i.decision === 'pending')) return 'pending';
+  return 'approved';
+}
+
+function StateMark({ state }: { state: 'warning' | Decision }) {
+  if (state === 'approved') return <span className="sw-decision approved" title="Accepted"><Icon name="check" /></span>;
+  if (state === 'rejected') return <span className="sw-decision rejected" title="Rejected"><Icon name="x" /></span>;
+  if (state === 'pending') return <span className="sw-decision pending" title="Waiting for review" />;
+  return <span className="sw-decision warning" title="Warning only">!</span>;
+}
+
+function decisionText(i: A11yIssue): string {
+  if (i.autoApproved) return 'Accepted as the first baseline';
+  if (!i.blocking) return 'Warning';
+  if (i.decision === 'pending') return 'Waiting for review';
+  const when = i.decidedAt ? ` ${timeAgo(i.decidedAt)}` : '';
+  return `${i.decision === 'approved' ? 'Accepted' : 'Rejected'} by ${i.decidedBy}${when}`;
+}
+
+/** Screenshot with the problem elements outlined and numbered. */
+function Shot({ story, numbers, active, onPick }: { story: A11yStory; numbers: Map<string, number>; active: string | null; onPick(id: string): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const image = story.issues.find((i) => i.image)?.image;
+  if (!image) return <div className="sw-canvas" ref={ref}><div className="sw-muted">No screenshot for this story.</div></div>;
+  const scale = width ? Math.min(1, (width - 48) / image.width) : 1;
+  return (
+    <div className="sw-canvas" ref={ref}>
+      <div className="sw-shot">
+        <div className="label">New screenshot · problem elements outlined</div>
+        <div className="sw-frame" style={{ width: image.width * scale, height: image.height * scale }}>
+          <img className="sw-layer" src={image.url} width={Math.round(image.width * scale)} height={Math.round(image.height * scale)} alt="" draggable={false} />
+          {story.issues.filter((i) => i.box).map((i) => (
+            <button key={i.id} className={`sw-a11y-box${active === i.id ? ' active' : ''}`} aria-label={`Problem ${numbers.get(i.id)}: ${i.help}`}
+              style={{ left: i.box!.x * scale, top: i.box!.y * scale, width: i.box!.width * scale, height: i.box!.height * scale }}
+              onClick={() => onPick(i.id)}>
+              <span>{numbers.get(i.id)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function A11yReview(props: {
+  issues: A11yIssue[];
+  mode: A11yMode | null;
+  canReview: boolean;
+  busy: boolean;
+  tabs: ReactNode;
+  onReview(decision: Decision, ids: string[]): void;
+}) {
+  const { issues, canReview, busy } = props;
+  const stories = useMemo(() => groupA11yStories(issues), [issues]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const current = stories.find((s) => s.key === selected) ?? stories[0] ?? null;
+  const index = current ? stories.indexOf(current) : -1;
+  const warningsOnly = issues.every((i) => !i.blocking || i.autoApproved);
+
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keyHandler.current = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'j' && stories[index + 1]) setSelected(stories[index + 1].key);
+    else if (k === 'k' && stories[index - 1]) setSelected(stories[index - 1].key);
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyHandler.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  useEffect(() => {
+    document.querySelector('.sw-item[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    setActive(null);
+  }, [current?.key]);
+
+  const groups = useMemo(() => {
+    const out: { title: string; items: A11yStory[] }[] = [];
+    for (const s of stories) {
+      if (out.at(-1)?.title !== s.title) out.push({ title: s.title, items: [] });
+      out.at(-1)!.items.push(s);
+    }
+    return out;
+  }, [stories]);
+
+  const rules = current ? rulesOf(current) : [];
+  const numbers = new Map(rules.flatMap((r) => r.issues).map((i, n) => [i.id, n + 1]));
+  const reviewable = (list: A11yIssue[]) => list.filter((i) => i.blocking && !i.autoApproved);
+  const pendingIn = (list: A11yIssue[]) => reviewable(list).filter((i) => i.decision === 'pending');
+
+  const decide = (list: A11yIssue[]) => {
+    const pending = pendingIn(list);
+    const decided = reviewable(list).filter((i) => i.decision !== 'pending');
+    if (!canReview || !reviewable(list).length) return null;
+    return pending.length ? (
+      <>
+        <button className="sw-button reject" disabled={busy} onClick={() => props.onReview('rejected', pending.map((i) => i.id))}><Icon name="x" />Reject</button>
+        <button className="sw-button approve" disabled={busy} onClick={() => props.onReview('approved', pending.map((i) => i.id))}><Icon name="check" />Accept{pending.length > 1 ? ` ${pending.length}` : ''}</button>
+      </>
+    ) : (
+      <button className="sw-button" disabled={busy} onClick={() => props.onReview('pending', decided.map((i) => i.id))}>Undo</button>
+    );
+  };
+
+  return (
+    <div className="sw-body">
+      <aside className="sw-sidebar">
+        <div className="tools">{props.tabs}</div>
+        {warningsOnly && (
+          <div className="sw-a11y-note">
+            {props.mode === 'fail'
+              ? 'These problems are only warnings: their stories are marked "todo" in Storybook.'
+              : 'Warnings only: this project does not fail builds on accessibility problems. Admins can change this on the project page.'}
+          </div>
+        )}
+        <nav className="sw-list" aria-label="Stories with accessibility problems">
+          {groups.map((g) => (
+            <div key={g.title}>
+              <div className="sw-group">{g.title}</div>
+              {g.items.map((s) => (
+                <button key={s.key} className="sw-item" aria-current={s.key === current?.key} onClick={() => setSelected(s.key)}>
+                  {s.issues[0].image ? <img className="sw-thumb" src={s.issues[0].image.url} alt="" loading="lazy" /> : <span className="sw-thumb" />}
+                  <span><div className="title">{s.name}</div><div className="meta">{s.viewport}</div></span>
+                  <span className="end">
+                    <span className="sw-badge a11y-count" title={plural(s.issues.length, 'problem')}>{s.issues.length}</span>
+                    <StateMark state={storyState(s)} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+      <main className="sw-main">
+        {current ? (
+          <>
+            <div className="sw-storyhead">
+              <div><div className="path">{current.title}</div><h1>{current.name}</h1></div>
+              <span className="sw-badge">{current.viewport}</span>
+              <span className="sw-muted">{plural(current.issues.length, 'new problem')}</span>
+              <div className="nav">
+                <span className="sw-muted count">{index + 1} of {stories.length}</span>
+                <button className="sw-button icon" title="Previous (K)" onClick={() => setSelected(stories[index - 1]?.key ?? null)} disabled={index <= 0}><Icon name="chevronLeft" /></button>
+                <button className="sw-button icon" title="Next (J)" onClick={() => setSelected(stories[index + 1]?.key ?? null)} disabled={index >= stories.length - 1}><Icon name="chevronRight" /></button>
+                {decide(current.issues)}
+              </div>
+            </div>
+            <div className="sw-a11y">
+              <Shot story={current} numbers={numbers} active={active} onPick={(id) => {
+                setActive(id);
+                document.getElementById(`a11y-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+              }} />
+              <div className="sw-a11y-list">
+                {rules.map((r) => (
+                  <section key={r.rule} className="sw-a11y-rule">
+                    <header>
+                      <ImpactBadge impact={r.impact} />
+                      <code>{r.rule}</code>
+                      <span className="actions">{rules.length > 1 && decide(r.issues)}</span>
+                    </header>
+                    <p>{r.help}{r.helpUrl && <> <a href={r.helpUrl} target="_blank" rel="noreferrer">How to fix ↗</a></>}</p>
+                    <ol>
+                      {r.issues.map((i) => (
+                        <li key={i.id} id={`a11y-${i.id}`} className={active === i.id ? 'active' : ''}
+                          onMouseEnter={() => setActive(i.id)} onMouseLeave={() => setActive((a) => (a === i.id ? null : a))}>
+                          <span className="n">{numbers.get(i.id)}</span>
+                          <div>
+                            {i.target && <code className="target">{i.target}</code>}
+                            {i.html && <pre>{i.html}</pre>}
+                            <div className={`sw-decision-text ${i.blocking ? i.decision : ''}`}>{decisionText(i)}{!i.box && i.target ? ' · not in the screenshot' : ''}</div>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ))}
+              </div>
+            </div>
+            <div className="sw-hints"><span><kbd>J</kbd><kbd>K</kbd> next / previous story</span></div>
+          </>
+        ) : (
+          <EmptyState title="No new accessibility problems" />
+        )}
+      </main>
+    </div>
+  );
+}

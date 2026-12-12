@@ -4,8 +4,8 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { createProject, projectsForRepo } from './auth.ts';
-import { buildCounts, reviewDiffs, type BuildCounts, type Services } from './builds.ts';
-import { build, diff, project, snapshot, type Build, type Project, type Session } from './db/schema.ts';
+import { buildCounts, countsForBuilds, reviewA11yIssues, reviewDiffs, type BuildCounts, type Services } from './builds.ts';
+import { a11yIssue, build, diff, project, snapshot, type Build, type Project, type Session } from './db/schema.ts';
 import { HttpError } from './errors.ts';
 import { createSession, deleteSession, findSession, type AuthProvider, type Permission, type TokenCipher } from './session.ts';
 import { keys } from './storage.ts';
@@ -37,25 +37,7 @@ export interface BuildSummary {
   counts: BuildCounts;
 }
 
-async function countsFor(svc: Services, builds: Build[]): Promise<Map<string, BuildCounts>> {
-  const ids = builds.map((b) => b.id);
-  const out = new Map<string, BuildCounts>(ids.map((id) => [id, { snapshots: 0, changed: 0, new: 0, removed: 0, pending: 0, approved: 0, rejected: 0 }]));
-  if (!ids.length) return out;
-  const snaps = await svc.db.select({ buildId: snapshot.buildId, n: count() }).from(snapshot)
-    .where(inArray(snapshot.buildId, ids)).groupBy(snapshot.buildId);
-  for (const r of snaps) out.get(r.buildId)!.snapshots = Number(r.n);
-  const rows = await svc.db.select({ buildId: diff.buildId, kind: diff.kind, decision: diff.decision, auto: diff.autoApproved, n: count() })
-    .from(diff).where(inArray(diff.buildId, ids)).groupBy(diff.buildId, diff.kind, diff.decision, diff.autoApproved);
-  for (const r of rows) {
-    const c = out.get(r.buildId)!;
-    const n = Number(r.n);
-    c[r.kind] += n;
-    if (r.decision === 'pending') c.pending += n;
-    else if (r.decision === 'rejected') c.rejected += n;
-    else if (!r.auto) c.approved += n;
-  }
-  return out;
-}
+const countsFor = (svc: Services, builds: Build[]) => countsForBuilds(svc.db, builds.map((b) => b.id));
 
 const summary = (b: Build, counts: BuildCounts): BuildSummary => ({
   id: b.id, number: b.number, status: b.status, commitSha: b.commitSha, branch: b.branch, prNumber: b.prNumber,
@@ -63,8 +45,16 @@ const summary = (b: Build, counts: BuildCounts): BuildSummary => ({
 });
 
 const projectView = (p: Project, permission: Permission) => ({
-  id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission,
+  id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission, a11yMode: p.a11yMode,
 });
+
+const settingsBody = z.object({ a11yMode: z.enum(['off', 'warn', 'fail']) });
+
+const a11yReviewBody = z.object({
+  decision: z.enum(['approved', 'rejected', 'pending']),
+  issueIds: z.array(z.string().uuid()).max(10_000).optional(),
+  all: z.boolean().optional(),
+}).refine((b) => (b.issueIds !== undefined) !== (b.all === true), { message: 'Give exactly one of issueIds or all' });
 
 const newProjectBody = z.object({
   repo: z.string().trim().regex(/^[\w.-]+\/[\w.-]+$/, 'must be owner/name'),
@@ -188,9 +178,22 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     return c.json({ project: projectView(p, 'write'), token }, 201);
   });
 
+  /** Settings are for repository admins: the same people who can add the project. */
+  const isAdmin = async (c: Context<Env>, p: Project, permission: Permission) =>
+    provider.isAdmin ? provider.isAdmin(c.get('session'), p) : permission === 'write';
+
   api.get('/projects/:id', async (c) => {
     const { project: p, permission } = await loadProject(c, c.req.param('id'));
-    return c.json({ project: projectView(p, permission) });
+    return c.json({ project: { ...projectView(p, permission), canEditSettings: await isAdmin(c, p, permission) } });
+  });
+
+  api.patch('/projects/:id', async (c) => {
+    const { project: p, permission } = await loadProject(c, c.req.param('id'));
+    if (!(await isAdmin(c, p, permission))) throw new HttpError(403, `Only admins of ${p.repo ?? p.name} can change its settings.`);
+    const input = settingsBody.parse(await c.req.json().catch(() => ({})));
+    const [updated] = await svc.db.update(project).set({ a11yMode: input.a11yMode }).where(eq(project.id, p.id)).returning();
+    console.log(`[projects] ${c.get('session').userLogin} set accessibility to "${input.a11yMode}" for ${p.name}`);
+    return c.json({ project: { ...projectView(updated, permission), canEditSettings: true } });
   });
 
   api.get('/projects/:id/builds', async (c) => {
@@ -210,7 +213,7 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const { build: b, project: p, permission } = await loadBuild(c, c.req.param('id'));
     const [base] = b.baseBuildId ? await svc.db.select().from(build).where(eq(build.id, b.baseBuildId)) : [];
     return c.json({
-      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length },
+      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length, a11yMode: b.a11yMode },
       base: base ? { id: base.id, number: base.number, commitSha: base.commitSha, branch: base.branch } : null,
       project: projectView(p, permission),
     });
@@ -234,6 +237,39 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
       },
     })));
     return c.json({ diffs });
+  });
+
+  // New accessibility problems, with the screenshot each one is on.
+  api.get('/builds/:id/a11y', async (c) => {
+    const { build: b } = await loadBuild(c, c.req.param('id'));
+    const rows = await svc.db.select().from(a11yIssue).where(eq(a11yIssue.buildId, b.id))
+      .orderBy(a11yIssue.title, a11yIssue.name, a11yIssue.viewport, a11yIssue.rule, a11yIssue.target);
+    const shots = rows.length
+      ? await svc.db.select({ storyId: snapshot.storyId, viewport: snapshot.viewport, imageHash: snapshot.imageHash, width: snapshot.width, height: snapshot.height })
+        .from(snapshot).where(and(eq(snapshot.buildId, b.id), inArray(snapshot.storyId, [...new Set(rows.map((r) => r.storyId))])))
+      : [];
+    const shotOf = new Map(shots.map((s) => [`${s.storyId}\u0000${s.viewport}`, s]));
+    const urls = new Map<string, string>();
+    for (const s of shots) if (!urls.has(s.imageHash)) urls.set(s.imageHash, await svc.storage.presignGet(keys.image(s.imageHash)));
+    return c.json({
+      mode: b.a11yMode,
+      issues: rows.map((r) => {
+        const shot = shotOf.get(`${r.storyId}\u0000${r.viewport}`);
+        return {
+          id: r.id, storyId: r.storyId, title: r.title, name: r.name, viewport: r.viewport,
+          rule: r.rule, impact: r.impact, help: r.help, helpUrl: r.helpUrl, target: r.target, html: r.html, box: r.box,
+          blocking: r.blocking, decision: r.decision, autoApproved: r.autoApproved, decidedBy: r.decidedBy, decidedAt: r.decidedAt,
+          image: shot ? { url: urls.get(shot.imageHash)!, width: shot.width, height: shot.height } : null,
+        };
+      }),
+    });
+  });
+
+  api.post('/builds/:id/a11y/review', async (c) => {
+    const { build: b } = await loadBuild(c, c.req.param('id'), 'write');
+    const input = a11yReviewBody.parse(await c.req.json().catch(() => ({})));
+    const updated = await reviewA11yIssues(svc, b.id, input.issueIds ?? 'all-pending', input.decision, c.get('session').userLogin);
+    return c.json({ build: summary(updated, await buildCounts(svc.db, updated)) });
   });
 
   api.post('/builds/:id/review', async (c) => {

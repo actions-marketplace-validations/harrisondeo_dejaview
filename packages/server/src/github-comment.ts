@@ -15,13 +15,27 @@ function cell(text: string): string {
   return text.replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`).replace(/\s+/g, ' ');
 }
 
+/** "2 visual changes and 1 accessibility problem", leaving out what is zero. */
+export function changesPhrase(visual: number, a11y: number): string {
+  const parts = [visual ? plural(visual, 'visual change') : '', a11y ? plural(a11y, 'accessibility problem') : ''].filter(Boolean);
+  return parts.join(' and ') || 'no changes';
+}
+
+/** The accessibility part of a summary line, or ''. */
+export function a11yFacts(counts: BuildCounts): string {
+  if (!counts.a11yNew) return '';
+  const warnings = counts.a11yWarnings ? ` (${counts.a11yWarnings === counts.a11yNew ? '' : `${counts.a11yWarnings} `}${counts.a11yWarnings === 1 ? 'warning' : 'warnings'})` : '';
+  return `${plural(counts.a11yNew, 'new accessibility problem')}${warnings}`;
+}
+
 function heading(b: Build, counts: BuildCounts): string {
   const changes = counts.changed + counts.new;
+  const warn = counts.a11yWarnings ? ` · ⚠️ ${plural(counts.a11yWarnings, 'accessibility warning')}` : '';
   switch (b.status) {
-    case 'passed': return '✅ Snapwise: no visual changes';
-    case 'approved': return `✅ Snapwise: ${plural(changes, 'visual change')} approved`;
-    case 'changes': return `🟡 Snapwise: ${plural(counts.pending, 'visual change')} to review`;
-    case 'rejected': return `❌ Snapwise: ${plural(counts.rejected, 'visual change')} rejected`;
+    case 'passed': return `✅ Snapwise: no visual changes${warn}`;
+    case 'approved': return `✅ Snapwise: ${changesPhrase(changes, counts.a11yAccepted)} approved${warn}`;
+    case 'changes': return `🟡 Snapwise: ${changesPhrase(counts.pending, counts.a11yPending)} to review${warn}`;
+    case 'rejected': return `❌ Snapwise: ${changesPhrase(counts.rejected, counts.a11yRejected)} rejected${warn}`;
     case 'failed': return '❌ Snapwise could not process this build';
     default: return '⏳ Snapwise is comparing screenshots';
   }
@@ -53,6 +67,7 @@ export function commentBodyFor(b: Build, counts: BuildCounts, diffs: CommentDiff
     counts.changed ? `${counts.changed} changed` : '',
     counts.new ? `${counts.new} new` : '',
     counts.removed ? `${counts.removed} removed` : '',
+    a11yFacts(counts),
   ].filter(Boolean).join(' · ') || plural(counts.snapshots, 'snapshot');
   const lines = [COMMENT_MARKER, `### ${heading(b, counts)}`, '', `Build #${b.number} · ${facts} · [Open the review](${reviewUrl})`];
 

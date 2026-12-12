@@ -21,6 +21,8 @@ export interface AuthProvider {
   /** Turn the callback's code into a user. */
   handleCallback(code: string, callbackUrl: string): Promise<GitHubUser>;
   permission(s: Session, proj: Project): Promise<Permission>;
+  /** May change the project's settings: an admin of its repository. Without this, anyone with write access may. */
+  isAdmin?(s: Session, proj: Project): Promise<boolean>;
   /** Repositories where the GitHub App is installed that the person can see. GitHub sign-in only. */
   repos?(s: Session): Promise<RepoChoice[]>;
   /** A repository's details, if the person may add it as a project (they must be an admin). GitHub sign-in only. */
@@ -136,7 +138,7 @@ export interface GitHubAuthOptions {
  */
 export class GitHubAuth implements AuthProvider {
   readonly kind = 'github' as const;
-  private readonly cache = new Map<string, { value: Permission; until: number }>();
+  private readonly cache = new Map<string, { value: Permission; admin: boolean; until: number }>();
   private readonly api: string;
   private readonly web: string;
   private readonly fetchFn: typeof fetch;
@@ -166,19 +168,29 @@ export class GitHubAuth implements AuthProvider {
   }
 
   async permission(s: Session, proj: Project): Promise<Permission> {
+    return (await this.access(s, proj)).value;
+  }
+
+  async isAdmin(s: Session, proj: Project): Promise<boolean> {
+    return (await this.access(s, proj)).admin;
+  }
+
+  private async access(s: Session, proj: Project): Promise<{ value: Permission; admin: boolean }> {
     const token = s.githubToken ? this.options.cipher.decrypt(s.githubToken) : null;
-    if (!proj.repo || !token) return 'none';
+    if (!proj.repo || !token) return { value: 'none', admin: false };
     const key = `${s.id}\u0000${proj.repo}`;
     const hit = this.cache.get(key);
-    if (hit && hit.until > Date.now()) return hit.value;
+    if (hit && hit.until > Date.now()) return hit;
     const res = await this.fetchFn(`${this.api}/repos/${proj.repo}`, { headers: this.headers(token) });
     // GitHub App user tokens expire (8 hours by default). Ask the person to sign in again.
     if (res.status === 401) throw new HttpError(401, 'Your GitHub sign-in has expired. Sign in again.');
     let value: Permission = 'none';
+    let admin = false;
     if (res.ok) {
       const body = (await res.json()) as { permissions?: { admin?: boolean; maintain?: boolean; push?: boolean; pull?: boolean } };
       const p = body.permissions ?? {};
       value = p.admin || p.maintain || p.push ? 'write' : p.pull ? 'read' : 'none';
+      admin = !!p.admin;
     } else {
       // GitHub answers 404 when the user, or the GitHub App, cannot see the repository.
       console.warn(`[github] ${s.userLogin} cannot see ${proj.repo} (GitHub answered ${res.status}), so project "${proj.name}" is hidden for them. `
@@ -186,8 +198,9 @@ export class GitHubAuth implements AuthProvider {
     }
     // Remember "no access" only briefly, so fixing the app installation shows up quickly.
     const ttl = value === 'none' ? 30_000 : this.options.cacheMs ?? 5 * 60_000;
-    this.cache.set(key, { value, until: Date.now() + ttl });
-    return value;
+    const entry = { value, admin, until: Date.now() + ttl };
+    this.cache.set(key, entry);
+    return entry;
   }
 
   private userToken(s: Session): string {
