@@ -5,6 +5,8 @@ story, compares each screenshot with the approved version, and shows you what
 changed. You approve or reject each change in a web app. You run Snapwise
 yourself, so there is no limit on the number of screenshots.
 
+![The review app: the baseline and the new screenshot side by side, with the list of changes on the left](docs/images/review-side-by-side.png)
+
 ## What Snapwise does
 
 - Takes screenshots of every story in Storybook 7 or newer. Storybook 6 also works
@@ -424,6 +426,8 @@ To keep screenshots stable, Snapwise:
 
 ## Review app
 
+![A project's builds, newest first, with status, branch, commit and result](docs/images/builds.png)
+
 - **Projects:** each project with its latest build.
 - **Builds:** newest first, with status, branch, pull request, commit and result.
 - **Settings:** each project's own tab. See [Project settings](#project-settings).
@@ -436,6 +440,8 @@ To keep screenshots stable, Snapwise:
   `1` `2` `3` change the view, `H` heatmap, `/` search.
 - You can approve a whole folder, or all changes, with one click.
 - People with read access see the same screens without the approve and reject buttons.
+
+![The Highlight view: changed pixels in red, with an outline around each change](docs/images/review-highlight.png)
 
 Build status:
 
@@ -510,6 +516,8 @@ After each screenshot, Snapwise checks the story with
 [axe-core](https://github.com/dequelabs/axe-core), the same checker as
 Storybook's accessibility add-on. It finds problems such as low colour
 contrast, missing labels and wrong heading order.
+
+![The Accessibility tab: the problem element outlined on the screenshot, with the rule and how to fix it](docs/images/accessibility.png)
 
 Snapwise only reports **new** problems: problems the baseline did not have. A
 problem is one rule broken by one element, in one story at one screen size.

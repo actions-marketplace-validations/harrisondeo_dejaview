@@ -67,7 +67,7 @@ const WORDS: Record<IssueKind, { one: string; none: string; nav: string; shot: s
     none: 'No new accessibility problems',
     nav: 'Stories with accessibility problems',
     shot: 'New screenshot · problem elements outlined',
-    warnOnly: 'Warnings only: this project does not fail builds on accessibility problems. You can change this on the project page.',
+    warnOnly: 'Warnings only: this project does not fail builds on accessibility problems. You can change this on the Settings tab.',
     todo: 'These problems are only warnings: their stories are marked "todo" in Storybook.',
   },
   errors: {
@@ -75,7 +75,7 @@ const WORDS: Record<IssueKind, { one: string; none: string; nav: string; shot: s
     none: 'No new story errors',
     nav: 'Stories with errors',
     shot: 'New screenshot',
-    warnOnly: 'Warnings only: this project does not fail builds on story errors. You can change this on the project page.',
+    warnOnly: 'Warnings only: this project does not fail builds on story errors. You can change this on the Settings tab.',
     todo: 'These errors are only warnings.',
   },
 };
