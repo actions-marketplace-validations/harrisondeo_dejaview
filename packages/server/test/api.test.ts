@@ -138,6 +138,34 @@ describe.skipIf(!enabled)('API with Postgres and local storage', () => {
     expect(nextStatus.counts.changed).toBe(0);
   });
 
+  it('carries an approval over to rendering noise, but not to a real change', async () => {
+    await send({ 'button--primary': BLUE }, { commit: 'aaa0001' });
+    const first = await send({ 'button--primary': GREEN }, { commit: 'bbb0001', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
+    await reviewDiffs(svc, first.id, 'all-pending', 'approved', 'sam');
+
+    // A re-run whose screenshot differs by an invisible amount keeps the approval.
+    const noisy = await send({ 'button--primary': [GREEN[0], GREEN[1], GREEN[2] + 1] }, { commit: 'bbb0001', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
+    expect((await statusOf(noisy.id)).build.status).toBe('approved');
+    expect((await diffsOf(noisy.id))[0].decidedBy).toBe('sam (carried forward)');
+
+    // A real change after the approval needs a new review.
+    const changed = await send({ 'button--primary': PURPLE }, { commit: 'bbb0002', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
+    expect((await statusOf(changed.id)).build.status).toBe('changes');
+  });
+
+  it('never lets small differences add up past what a person approved', async () => {
+    const grey = (v: number): Colour => [v, v, v];
+    await send({ 'button--primary': BLUE }, { commit: 'aaa0001' });
+    const approved = await send({ 'button--primary': grey(120) }, { commit: 'bbb0001', branch: 'f', pr: 9, ancestors: ['aaa0001'] });
+    await reviewDiffs(svc, approved.id, 'all-pending', 'approved', 'sam');
+    // Close to what sam approved: carried over.
+    const step1 = await send({ 'button--primary': grey(135) }, { commit: 'bbb0002', branch: 'f', pr: 9, ancestors: ['aaa0001'] });
+    expect((await statusOf(step1.id)).build.status).toBe('approved');
+    // Close to step 1, but not to what sam approved: must be reviewed again.
+    const step2 = await send({ 'button--primary': grey(150) }, { commit: 'bbb0003', branch: 'f', pr: 9, ancestors: ['aaa0001'] });
+    expect((await statusOf(step2.id)).build.status).toBe('changes');
+  });
+
   it('marks the build rejected when any change is rejected', async () => {
     await send({ 'a--one': BLUE, 'a--two': GREY }, { commit: 'aaa0001' });
     const pr = await send({ 'a--one': GREEN, 'a--two': PURPLE }, { commit: 'bbb0001', branch: 'f', pr: 3, ancestors: ['aaa0001'] });

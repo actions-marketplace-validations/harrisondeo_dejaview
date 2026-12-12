@@ -376,7 +376,9 @@ To keep screenshots stable, Snapwise:
 - stops animations, transitions and the blinking text cursor,
 - sets the clock to 1 January 2024, 12:00 UTC,
 - uses the UTC time zone and the `en-GB` locale,
-- waits for fonts and network requests to finish.
+- waits for fonts and network requests to finish,
+- hides scrollbars,
+- takes screenshots until two in a row are the same.
 
 ## Review app
 
@@ -404,6 +406,22 @@ Build status:
 
 The first build on the main branch is approved automatically. It becomes the
 first baseline. Removed stories need no review.
+
+### When an approval carries over
+
+An approval is for one story's screenshot, not for a commit. On a later build
+of the same pull request (a new push, or a re-run), Snapwise keeps the
+approval when the new screenshot:
+
+- has exactly the same pixels as an approved one, or
+- looks the same as the screenshot **a person approved**: no difference above
+  the same threshold that decides what counts as a change against `main`.
+
+Anything above that threshold is a change and needs a new review. The second
+rule only compares with a person's own approval, never with an approval that
+was carried over, so small differences cannot add up over many builds into a
+change nobody looked at. After a merge, the build on `main` keeps the
+approvals in the same way.
 
 ## Project layout
 

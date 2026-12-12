@@ -47,7 +47,10 @@ const STABILISE_CSS = `
   transition-delay: 0s !important;
   caret-color: transparent !important;
   scroll-behavior: auto !important;
-}`;
+}
+/* Scrollbars can come and go while a page settles, which shifts the layout. */
+html, body { scrollbar-width: none !important; }
+::-webkit-scrollbar { display: none !important; }`;
 
 /** Colour threshold for --verify. Matches the server's default. */
 const VERIFY_THRESHOLD = 0.1;
@@ -99,14 +102,47 @@ async function captureStory(page: Page, baseUrl: string, story: StoryEntry, time
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForLoadState('networkidle', { timeout: Math.min(timeoutMs, 5000) }).catch(() => undefined);
 
+  // Let layout settle after the styles above: two animation frames.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
   const mode = await captureModeFor(page, story);
   const shot = { animations: 'disabled' as const, caret: 'hide' as const };
-  if (mode === 'page') return page.screenshot({ ...shot, fullPage: true });
-  if (mode === 'viewport') return page.screenshot(shot);
-  const clip = await contentBox(page, padding);
-  // Nothing visible to measure (empty story or only a portal): take the page.
-  if (!clip) return page.screenshot({ ...shot, fullPage: true });
-  return page.screenshot({ ...shot, fullPage: true, clip });
+  const take = async (): Promise<Buffer> => {
+    if (mode === 'page') return page.screenshot({ ...shot, fullPage: true });
+    if (mode === 'viewport') return page.screenshot(shot);
+    const clip = await contentBox(page, padding);
+    // Nothing visible to measure (empty story or only a portal): take the page.
+    if (!clip) return page.screenshot({ ...shot, fullPage: true });
+    return page.screenshot({ ...shot, fullPage: true, clip });
+  };
+  return stableScreenshot(take, page);
+}
+
+/** How many screenshots to try before giving up on two identical ones in a row. */
+const MAX_STABLE_ATTEMPTS = 5;
+
+/**
+ * Take screenshots until two in a row have the same pixels, like Playwright's
+ * toHaveScreenshot. Catches content that is still settling (fonts, layout,
+ * late rendering) when the first screenshot is taken. If the page never
+ * settles, the last screenshot is used.
+ */
+export async function stableScreenshot(take: () => Promise<Buffer>, page?: Page): Promise<Buffer> {
+  let previous = await take();
+  for (let attempt = 1; attempt < MAX_STABLE_ATTEMPTS; attempt++) {
+    if (page) await page.waitForTimeout(attempt === 1 ? 50 : 150);
+    const next = await take();
+    if (samePixels(previous, next)) return next;
+    previous = next;
+  }
+  return previous;
+}
+
+function samePixels(a: Buffer, b: Buffer): boolean {
+  if (a.equals(b)) return true;
+  const pa = PNG.sync.read(a);
+  const pb = PNG.sync.read(b);
+  return pa.width === pb.width && pa.height === pb.height && pa.data.equals(pb.data);
 }
 
 export type CaptureMode = 'content' | 'page' | 'viewport';

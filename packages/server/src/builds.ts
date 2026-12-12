@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { compareImages } from '@snapwise/core';
 import type { Db } from './db/client.ts';
 import { build, diff, image, project, review, snapshot, type Build, type Diff, type Project } from './db/schema.ts';
@@ -266,15 +266,24 @@ export async function processBuildDiffs(svc: Services, buildId: string): Promise
  * new image was approved before: earlier in the same PR, or (for builds on the
  * default branch, such as after a merge) in any build.
  */
+const CARRIED = ' (carried forward)';
+const isCarried = (decidedBy: string | null) => !!decidedBy && decidedBy.endsWith(CARRIED);
+
 async function carryApprovalsForward(svc: Services, proj: Project, b: Build): Promise<void> {
   const pending = await svc.db.select().from(diff).where(and(eq(diff.buildId, b.id), eq(diff.decision, 'pending')));
   if (!pending.length) return;
   const scope = b.branch === proj.defaultBranch
     ? undefined
     : b.prNumber != null ? eq(build.prNumber, b.prNumber) : eq(build.branch, b.branch);
+  const approve = (d: Diff, who: string | null) => svc.db.update(diff).set({
+    // Keep the name of the person who approved, once: "sam (carried forward)".
+    decision: 'approved', decidedBy: `${(who ?? 'unknown').replace(CARRIED, '')}${CARRIED}`, decidedAt: new Date(),
+  }).where(eq(diff.id, d.id));
+
   for (const part of chunks(pending, 500)) {
+    // Earlier approvals in scope for the same stories, newest first.
     const prior = await svc.db
-      .select({ storyId: diff.storyId, viewport: diff.viewport, headHash: diff.headHash, decidedBy: diff.decidedBy })
+      .select({ storyId: diff.storyId, viewport: diff.viewport, headHash: diff.headHash, decidedBy: diff.decidedBy, number: build.number })
       .from(diff)
       .innerJoin(build, eq(build.id, diff.buildId))
       .where(and(
@@ -282,17 +291,35 @@ async function carryApprovalsForward(svc: Services, proj: Project, b: Build): Pr
         ne(build.id, b.id),
         eq(diff.decision, 'approved'),
         eq(diff.autoApproved, false),
-        inArray(diff.headHash, part.map((d) => d.headHash!).filter(Boolean)),
+        inArray(diff.storyId, [...new Set(part.map((d) => d.storyId))]),
         scope,
-      ));
-    const approvedBy = new Map(prior.map((p) => [`${keyOf(p)}\u0000${p.headHash}`, p.decidedBy]));
+      ))
+      .orderBy(desc(build.number));
+
+    const leftover: Diff[] = [];
     for (const d of part) {
-      const who = approvedBy.get(`${keyOf(d)}\u0000${d.headHash}`);
-      if (who === undefined) continue;
-      await svc.db.update(diff).set({
-        decision: 'approved', decidedBy: `${who ?? 'unknown'} (carried forward)`, decidedAt: new Date(),
-      }).where(eq(diff.id, d.id));
+      // Same pixels as an approved screenshot: carry the approval over.
+      const exact = prior.find((p) => keyOf(p) === keyOf(d) && p.headHash === d.headHash);
+      if (exact) await approve(d, exact.decidedBy);
+      else leftover.push(d);
     }
+
+    // Looks the same as the newest screenshot a PERSON approved for this story: carry it
+    // over too. CI screenshots can differ by a few pixels of rendering noise between runs;
+    // without this, every re-run would ask for the same review again. The test is the same
+    // threshold that decides what counts as a change against main. Only a person's own
+    // approval is used here, never a carried-over one, so small differences cannot add
+    // up over many builds into a change nobody looked at.
+    await mapLimit(leftover, svc.diffConcurrency ?? 4, async (d) => {
+      const latest = prior.find((p) => keyOf(p) === keyOf(d) && p.headHash && !isCarried(p.decidedBy));
+      if (!latest || !d.headHash) return;
+      const [approved, current] = await Promise.all([
+        svc.storage.get(keys.image(latest.headHash!)),
+        svc.storage.get(keys.image(d.headHash)),
+      ]);
+      const result = compareImages(approved, current, { threshold: proj.threshold, minChangedPercent: proj.minChangedPercent });
+      if (!result.changed) await approve(d, latest.decidedBy);
+    });
   }
 }
 

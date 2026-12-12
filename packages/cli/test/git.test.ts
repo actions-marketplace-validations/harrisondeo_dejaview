@@ -77,3 +77,25 @@ describe('--fail-on-changes outcome', () => {
     expect(outcomeFor({ status: 'diffing', counts: {}, reviewUrl: url })).toMatchObject({ ok: false, message: expect.stringContaining('did not finish in time') });
   });
 });
+
+describe('stableScreenshot', () => {
+  it('keeps taking screenshots until two in a row match', async () => {
+    const { PNG } = await import('pngjs');
+    const { stableScreenshot } = await import('../src/capture.ts');
+    const img = (v: number) => { const p = new PNG({ width: 2, height: 2 }); p.data.fill(v); return PNG.sync.write(p); };
+    const frames = [img(10), img(20), img(30), img(30), img(40)];
+    let taken = 0;
+    const shot = await stableScreenshot(async () => frames[taken++]);
+    expect(taken).toBe(4);
+    expect(shot.equals(img(30))).toBe(true);
+  });
+
+  it('gives up after a few tries and uses the last screenshot', async () => {
+    const { PNG } = await import('pngjs');
+    const { stableScreenshot } = await import('../src/capture.ts');
+    let n = 0;
+    const shot = await stableScreenshot(async () => { const p = new PNG({ width: 1, height: 1 }); p.data.fill(n++); return PNG.sync.write(p); });
+    expect(n).toBe(5);
+    expect(PNG.sync.read(shot).data[0]).toBe(4);
+  });
+});
