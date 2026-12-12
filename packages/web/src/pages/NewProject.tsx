@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, useApi } from '../api.ts';
 import { Shell } from '../components/Shell.tsx';
-import { EmptyState, ErrorBox, Icon, Spinner } from '../components/ui.tsx';
+import { CopyButton, EmptyState, ErrorBox, Icon, Spinner } from '../components/ui.tsx';
 import type { Project } from '../types.ts';
 
 interface RepoChoice {
@@ -48,16 +48,6 @@ jobs:
         with:
           api-url: ${apiUrl}
 `;
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-  return <button className="sw-button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>;
 }
 
 function Done({ created }: { created: Created }) {

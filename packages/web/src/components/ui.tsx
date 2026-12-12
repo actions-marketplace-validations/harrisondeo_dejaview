@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { icons } from '@snapwise/theme/icons';
 import type { BuildStatus, BuildSummary } from '../types.ts';
 import { plural } from '../format.ts';
@@ -84,4 +84,14 @@ export function ConfirmDialog(props: {
       </div>
     </dialog>
   );
+}
+
+export function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return <button className="sw-button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>;
 }

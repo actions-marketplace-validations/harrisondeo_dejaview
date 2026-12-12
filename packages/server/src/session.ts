@@ -27,6 +27,10 @@ export interface AuthProvider {
   repos?(s: Session): Promise<RepoChoice[]>;
   /** A repository's details, if the person may add it as a project (they must be an admin). GitHub sign-in only. */
   repoForNewProject?(s: Session, repo: string): Promise<RepoChoice>;
+  /** A repository's details as GitHub has them now, seen by the person. GitHub sign-in only. */
+  repoDetails?(s: Session, repo: string): Promise<RepoChoice>;
+  /** The repository's page. GitHub sign-in only. */
+  repoUrl?(repo: string): string;
 }
 
 export interface RepoChoice {
@@ -234,14 +238,22 @@ export class GitHubAuth implements AuthProvider {
   }
 
   async repoForNewProject(s: Session, repo: string): Promise<RepoChoice> {
+    const choice = await this.repoDetails(s, repo);
+    if (!choice.admin) throw new HttpError(403, `Only admins of ${choice.fullName} can add it to Snapwise.`);
+    return choice;
+  }
+
+  repoUrl(repo: string): string {
+    return `${this.web}/${repo}`;
+  }
+
+  async repoDetails(s: Session, repo: string): Promise<RepoChoice> {
     const token = this.userToken(s);
     const res = await this.fetchFn(`${this.api}/repos/${repo}`, { headers: this.headers(token) });
     if (res.status === 401) throw new HttpError(401, 'Your GitHub sign-in has expired. Sign in again.');
     if (res.status === 404) throw new HttpError(404, `GitHub cannot find ${repo}, or the Snapwise GitHub App is not installed on it.`);
     if (!res.ok) throw new HttpError(502, `GitHub answered ${res.status} for ${repo}`);
-    const choice = repoChoice((await res.json()) as GitHubRepo);
-    if (!choice.admin) throw new HttpError(403, `Only admins of ${choice.fullName} can add it to Snapwise.`);
-    return choice;
+    return repoChoice((await res.json()) as GitHubRepo);
   }
 
   private headers(token: string): Record<string, string> {

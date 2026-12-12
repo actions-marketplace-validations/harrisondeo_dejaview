@@ -54,6 +54,12 @@ export interface Project {
   permission: Permission;
   a11yMode: CheckMode;
   errorsMode: CheckMode;
+  /** Colour difference, 0 to 1, below which a pixel counts as the same. */
+  threshold: number;
+  /** Changes smaller than this percent of the pixels are ignored. */
+  minChangedPercent: number;
+  /** May make a new upload token and delete the project. Only on the project page. */
+  canManage?: boolean;
   /** Repository admins can change settings. Only on the project page. */
   canEditSettings?: boolean;
   /** Who may change settings on this server. Only on the project page. */

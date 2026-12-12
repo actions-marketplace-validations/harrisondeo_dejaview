@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { build, diff } from './db/schema.ts';
+import { build, diff, project } from './db/schema.ts';
 import { IMAGE_LOCK } from './builds.ts';
 import { keys, type Storage } from './storage.ts';
 
@@ -52,6 +52,25 @@ export async function protectedBuilds(db: Db, cutoff: Date): Promise<Set<string>
     if (b.createdAt >= cutoff) keep.add(b.baseBuildId!);
   }
   return keep;
+}
+
+/** Delete the diff, mask and heatmap images of a build. Its screenshots are shared, and go in the next cleanup. */
+async function deleteBuildFiles(svc: { db: Db; storage: Storage }, buildId: string): Promise<number> {
+  const diffs = await svc.db.select({ id: diff.id }).from(diff).where(and(eq(diff.buildId, buildId), eq(diff.kind, 'changed')));
+  const objects = diffs.flatMap((d) => [keys.diff(buildId, d.id), keys.mask(buildId, d.id), keys.heatmap(buildId, d.id)]);
+  await mapLimit(objects, DELETE_CONCURRENCY, (key) => svc.storage.delete(key));
+  return objects.length;
+}
+
+/**
+ * Delete a project with all its builds and reviews. Screenshots no other
+ * project uses go in the next cleanup.
+ */
+export async function deleteProject(svc: { db: Db; storage: Storage }, projectId: string): Promise<void> {
+  const builds = await svc.db.select({ id: build.id }).from(build).where(eq(build.projectId, projectId));
+  // Files first, then the rows: if storage fails, the project is still there to try again.
+  for (const b of builds) await deleteBuildFiles(svc, b.id);
+  await svc.db.delete(project).where(eq(project.id, projectId));
 }
 
 /**

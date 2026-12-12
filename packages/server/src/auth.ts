@@ -14,9 +14,12 @@ export interface NewProject {
   githubRepoId?: number | null;
 }
 
+/** A new upload token. Only its hash is stored. */
+export const newToken = () => `sw_${randomBytes(24).toString('base64url')}`;
+
 /** Create a project and return its CI token. The token is shown once; only its hash is stored. */
 export async function createProject(db: Db, input: NewProject): Promise<{ project: Project; token: string }> {
-  const token = `sw_${randomBytes(24).toString('base64url')}`;
+  const token = newToken();
   const [row] = await db.insert(project).values({
     name: input.name,
     repo: input.repo ?? null,

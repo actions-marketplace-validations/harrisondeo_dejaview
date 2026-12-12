@@ -14,7 +14,7 @@ import { connect, runMigrations, type Database } from '../src/db/client.ts';
 import { issue as issueTable, project, type Project, type Session } from '../src/db/schema.ts';
 import { InlineQueue } from '../src/queue.ts';
 import type { SettingsAccess } from '../src/config.ts';
-import { TokenCipher, type AuthProvider, type GitHubUser, type Permission } from '../src/session.ts';
+import { TokenCipher, type AuthProvider, type GitHubUser, type Permission, type RepoChoice } from '../src/session.ts';
 import { FsStorage } from '../src/storage.ts';
 import { BLUE, DB_URL, dbReachable, makeCapture, resetDatabase } from './helpers.ts';
 
@@ -28,6 +28,9 @@ class FakeAuth implements AuthProvider {
   async handleCallback(code: string): Promise<GitHubUser> { return { login: code, name: code, avatarUrl: null, token: 'gh-token' }; }
   async permission(s: Session, _p: Project): Promise<Permission> { return this.perms.get(s.userLogin) ?? 'none'; }
   async isAdmin(s: Session): Promise<boolean> { return this.admins.has(s.userLogin); }
+  /** What GitHub says about the repository now. */
+  github = { id: 42, defaultBranch: 'main' };
+  async repoDetails(_s: Session, repo: string): Promise<RepoChoice> { return { fullName: repo, private: true, admin: true, ...this.github }; }
 }
 
 const contrast = (target = 'button') => ({ rule: 'color-contrast', impact: 'serious' as const, help: 'Elements must meet minimum color contrast ratio thresholds', helpUrl: 'https://dequeuniversity.com/rules/axe/color-contrast', nodes: [{ target, html: '<button>Save</button>', box: { x: 8, y: 8, width: 60, height: 20 } }] });
@@ -297,5 +300,45 @@ describe.skipIf(!enabled)('accessibility checks and story errors', () => {
 
     const reviewed = await call(alice, 'POST', `/builds/${pr.id}/errors/review`, { decision: 'approved', all: true });
     expect(((await reviewed.json()) as { build: { status: string } }).build.status).toBe('approved');
+  });
+
+  it('changes comparison settings, makes a new upload token, and deletes the project, each for the right people', async () => {
+    const [alice, bob] = [await signIn('alice'), await signIn('bob')];
+    const view = async (who: string) => ((await (await call(who, 'GET', `/projects/${projectId}`)).json()) as { project: Record<string, unknown> }).project;
+    expect(await view(bob)).toMatchObject({ canEditSettings: true, canManage: false, threshold: 0.1, minChangedPercent: 0 });
+    expect(await view(alice)).toMatchObject({ canManage: true });
+
+    // Comparison settings: like the other settings.
+    expect((await call(bob, 'PATCH', `/projects/${projectId}`, { threshold: 0.2, minChangedPercent: 0.5 })).status).toBe(200);
+    expect(await view(bob)).toMatchObject({ threshold: 0.2, minChangedPercent: 0.5 });
+    expect((await call(bob, 'PATCH', `/projects/${projectId}`, { threshold: 2 })).status).toBe(400);
+
+    // Dev-style provider without GitHub: no repository link and no app.
+    expect(await (await call(bob, 'GET', `/projects/${projectId}/connection`)).json()).toEqual({ auth: 'github', repoUrl: null, githubApp: null });
+
+    // A new token: admins only. The old one stops working.
+    expect((await call(bob, 'POST', `/projects/${projectId}/token`)).status).toBe(403);
+    const made = await call(alice, 'POST', `/projects/${projectId}/token`);
+    const fresh = ((await made.json()) as { token: string }).token;
+    expect(fresh).toMatch(/^sw_/);
+    const ci = (t: string) => fetch(`${base}/api/ci/builds`, { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ buildKey: 'x', commitSha: 'aaa0001', branch: 'main' }) });
+    expect((await ci(token)).status).toBe(401);
+    expect((await ci(fresh)).status).toBe(201);
+
+    // Delete: admins only, and only with the project's name typed.
+    expect((await call(bob, 'DELETE', `/projects/${projectId}`, { name: 'web' })).status).toBe(403);
+    expect((await call(alice, 'DELETE', `/projects/${projectId}`, { name: 'wbe' })).status).toBe(400);
+    expect((await call(alice, 'DELETE', `/projects/${projectId}`, { name: 'web' })).status).toBe(200);
+    expect((await call(alice, 'GET', `/projects/${projectId}`)).status).toBe(404);
+  });
+
+  it('takes the default branch from GitHub again, only for the same repository', async () => {
+    const bob = await signIn('bob');
+    auth.github = { id: 42, defaultBranch: 'trunk' };
+    const synced = await call(bob, 'POST', `/projects/${projectId}/github-sync`);
+    expect(((await synced.json()) as { project: { defaultBranch: string } }).project.defaultBranch).toBe('trunk');
+    auth.github = { id: 43, defaultBranch: 'main' };
+    expect((await call(bob, 'POST', `/projects/${projectId}/github-sync`)).status).toBe(409);
+    auth.github = { id: 42, defaultBranch: 'main' };
   });
 });

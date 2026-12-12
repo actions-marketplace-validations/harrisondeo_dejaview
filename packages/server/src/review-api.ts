@@ -3,7 +3,8 @@ import { and, count, desc, eq, inArray, lt } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { createProject, projectsForRepo } from './auth.ts';
+import { createProject, hashToken, newToken, projectsForRepo } from './auth.ts';
+import { deleteProject } from './cleanup.ts';
 import { buildCounts, countsForBuilds, reviewDiffs, reviewIssues, type BuildCounts, type Services } from './builds.ts';
 import { build, diff, issue, project, snapshot, type Build, type IssueKind, type Project, type Session } from './db/schema.ts';
 import type { SettingsAccess } from './config.ts';
@@ -21,6 +22,8 @@ export interface ReviewApiOptions {
   installUrl?: () => Promise<string | null>;
   /** Who may change a project's settings. Default "write". */
   settingsAccess?: SettingsAccess;
+  /** The GitHub App, when it is set up: for the project's connection status. */
+  githubApp?: { installedOn(repo: string): Promise<boolean | null>; comments: boolean };
 }
 
 type Env = { Variables: { session: Session } };
@@ -49,11 +52,20 @@ const summary = (b: Build, counts: BuildCounts): BuildSummary => ({
 
 const projectView = (p: Project, permission: Permission) => ({
   id: p.id, name: p.name, repo: p.repo, defaultBranch: p.defaultBranch, permission, a11yMode: p.a11yMode, errorsMode: p.errorsMode,
+  threshold: p.threshold, minChangedPercent: p.minChangedPercent,
 });
 
 const checkMode = z.enum(['off', 'warn', 'fail']);
-const settingsBody = z.object({ a11yMode: checkMode.optional(), errorsMode: checkMode.optional() })
-  .refine((b) => b.a11yMode !== undefined || b.errorsMode !== undefined, { message: 'Give a11yMode or errorsMode' });
+const settingsBody = z.object({
+  a11yMode: checkMode.optional(),
+  errorsMode: checkMode.optional(),
+  /** Colour difference, 0 to 1, below which a pixel counts as the same. */
+  threshold: z.number().min(0).max(1).optional(),
+  /** Changes smaller than this percent of the pixels are ignored. */
+  minChangedPercent: z.number().min(0).max(100).optional(),
+}).refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'Give at least one setting' });
+
+const deleteBody = z.object({ name: z.string() });
 
 /** The checks whose issues the review app shows, by their name in URLs. */
 const KINDS = 'a11y|errors';
@@ -193,8 +205,23 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     if (settingsAccess === 'write') return permission === 'write';
     return provider.isAdmin ? provider.isAdmin(c.get('session'), p) : permission === 'write';
   };
-  const settingsView = async (c: Context<Env>, p: Project, permission: Permission) =>
-    ({ ...projectView(p, permission), canEditSettings: await canEditSettings(c, p, permission), settingsAccess });
+  /** Making a new upload token and deleting the project: repository admins, like adding it. */
+  const canManage = async (c: Context<Env>, p: Project, permission: Permission): Promise<boolean> =>
+    provider.isAdmin ? provider.isAdmin(c.get('session'), p) : permission === 'write';
+  const settingsView = async (c: Context<Env>, p: Project, permission: Permission) => ({
+    ...projectView(p, permission),
+    canEditSettings: await canEditSettings(c, p, permission),
+    canManage: await canManage(c, p, permission),
+    settingsAccess,
+  });
+  const needSettings = async (c: Context<Env>, p: Project, permission: Permission) => {
+    if (await canEditSettings(c, p, permission)) return;
+    const who = settingsAccess === 'admin' ? `admins of ${p.repo ?? p.name}` : `people with write access to ${p.repo ?? p.name}`;
+    throw new HttpError(403, `Only ${who} can change its settings.`);
+  };
+  const needManage = async (c: Context<Env>, p: Project, permission: Permission) => {
+    if (!(await canManage(c, p, permission))) throw new HttpError(403, `Only admins of ${p.repo ?? p.name} can do this.`);
+  };
 
   api.get('/projects/:id', async (c) => {
     const { project: p, permission } = await loadProject(c, c.req.param('id'));
@@ -203,15 +230,64 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
 
   api.patch('/projects/:id', async (c) => {
     const { project: p, permission } = await loadProject(c, c.req.param('id'));
-    if (!(await canEditSettings(c, p, permission))) {
-      const who = settingsAccess === 'admin' ? `admins of ${p.repo ?? p.name}` : `people with write access to ${p.repo ?? p.name}`;
-      throw new HttpError(403, `Only ${who} can change its settings.`);
-    }
+    await needSettings(c, p, permission);
     const input = settingsBody.parse(await c.req.json().catch(() => ({})));
     const [updated] = await svc.db.update(project).set(input).where(eq(project.id, p.id)).returning();
-    const changes = [input.a11yMode && `accessibility to "${input.a11yMode}"`, input.errorsMode && `story errors to "${input.errorsMode}"`].filter(Boolean).join(' and ');
+    const changes = Object.entries(input).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join(', ');
     console.log(`[projects] ${c.get('session').userLogin} set ${changes} for ${p.name}`);
     return c.json({ project: await settingsView(c, updated, permission) });
+  });
+
+  // How the project is connected: the repository, the GitHub App, and uploads from CI.
+  api.get('/projects/:id/connection', async (c) => {
+    const { project: p } = await loadProject(c, c.req.param('id'));
+    const app = options.githubApp;
+    const installed = app && p.repo ? await app.installedOn(p.repo) : null;
+    return c.json({
+      auth: provider.kind,
+      repoUrl: p.repo && provider.repoUrl ? provider.repoUrl(p.repo) : null,
+      githubApp: app
+        ? { installed, installUrl: installed === false ? await options.installUrl?.() ?? null : null, comments: app.comments }
+        : null,
+    });
+  });
+
+  // Take the default branch from GitHub again, for example after it was renamed.
+  api.post('/projects/:id/github-sync', async (c) => {
+    const { project: p, permission } = await loadProject(c, c.req.param('id'));
+    await needSettings(c, p, permission);
+    if (!provider.repoDetails || !p.repo) throw new HttpError(400, 'Only projects linked to a GitHub repository can be updated from GitHub.');
+    const repo = await provider.repoDetails(c.get('session'), p.repo);
+    // A repository with the same name but another id is not the one this project was made for.
+    if (p.githubRepoId != null && repo.id !== p.githubRepoId) {
+      throw new HttpError(409, `${p.repo} is not the repository this project was made for (its GitHub id changed). Remove the project and add it again.`);
+    }
+    const [updated] = await svc.db.update(project)
+      .set({ defaultBranch: repo.defaultBranch, githubRepoId: repo.id }).where(eq(project.id, p.id)).returning();
+    if (updated.defaultBranch !== p.defaultBranch) {
+      console.log(`[projects] ${c.get('session').userLogin} updated ${p.name} from GitHub: default branch ${p.defaultBranch} -> ${updated.defaultBranch}`);
+    }
+    return c.json({ project: await settingsView(c, updated, permission) });
+  });
+
+  // A new upload token. The old one stops working at once.
+  api.post('/projects/:id/token', async (c) => {
+    const { project: p, permission } = await loadProject(c, c.req.param('id'));
+    await needManage(c, p, permission);
+    const token = newToken();
+    await svc.db.update(project).set({ tokenHash: hashToken(token) }).where(eq(project.id, p.id));
+    console.log(`[projects] ${c.get('session').userLogin} made a new upload token for ${p.name}`);
+    return c.json({ token });
+  });
+
+  api.delete('/projects/:id', async (c) => {
+    const { project: p, permission } = await loadProject(c, c.req.param('id'));
+    await needManage(c, p, permission);
+    const input = deleteBody.parse(await c.req.json().catch(() => ({})));
+    if (input.name !== p.name) throw new HttpError(400, `Type the project's name, ${p.name}, to delete it.`);
+    await deleteProject(svc, p.id);
+    console.log(`[projects] ${c.get('session').userLogin} deleted ${p.name}`);
+    return c.json({ ok: true });
   });
 
   api.get('/projects/:id/builds', async (c) => {

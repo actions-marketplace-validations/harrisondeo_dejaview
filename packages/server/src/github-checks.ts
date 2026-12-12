@@ -150,6 +150,17 @@ export class GitHubChecks {
     return body.token;
   }
 
+  /** Whether the GitHub App is installed on the repository. Null if GitHub cannot be reached. */
+  async installedOn(repo: string): Promise<boolean | null> {
+    if (this.installations.has(repo)) return true;
+    const res = await this.github(`/repos/${repo}/installation`, { token: this.appJwt() }).catch(() => null);
+    if (!res) return null;
+    if (res.status === 404) return false;
+    if (!res.ok) return null;
+    this.installations.set(repo, ((await res.json()) as { id: number }).id);
+    return true;
+  }
+
   /** Where people install the GitHub App, from GitHub's own record of it. Null if GitHub cannot be reached. */
   async installUrl(): Promise<string | null> {
     if (this.appUrl === undefined) {

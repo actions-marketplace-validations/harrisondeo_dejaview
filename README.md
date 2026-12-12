@@ -270,6 +270,8 @@ In other CI systems, run the `snapwise-cli` Docker image yourself: see
 | GitHub App | Repository permissions **Metadata: Read-only**, **Checks: Read and write**, **Pull requests: Read and write** | Sign-in and each person's access to the repository. The check and the summary comment on pull requests |
 | A person who **views** builds | **Read** access to the GitHub repository | Snapwise copies access from GitHub |
 | A person who **approves** changes | **Write** access to the GitHub repository | Snapwise copies access from GitHub |
+| A person who **changes project settings** | **Write** access by default. The server's `SETTINGS_ACCESS` can make it `read` or `admin` | Checks and comparison settings |
+| A person who **makes a new upload token or deletes a project** | **Admin** of the GitHub repository | The same people who can add the project |
 
 The S3 permissions as an IAM policy:
 
@@ -421,6 +423,7 @@ To keep screenshots stable, Snapwise:
 
 - **Projects:** each project with its latest build.
 - **Builds:** newest first, with status, branch, pull request, commit and result.
+- **Settings:** each project's own tab. See [Project settings](#project-settings).
 - **Review:** changes are grouped by Storybook folder. Filter by **To review**,
   **Approved**, **Rejected** or **All**, or search.
 - **Heatmap:** in the side-by-side view, turn on **Heatmap** (or press `H`) to
@@ -443,6 +446,20 @@ Build status:
 
 The first build on the main branch is approved automatically. It becomes the
 first baseline. Removed stories need no review.
+
+### Project settings
+
+Open a project and choose the **Settings** tab:
+
+| Section | What it has |
+| --- | --- |
+| Checks | The [accessibility](#accessibility-checks) and [story error](#story-errors) settings: Off, Warn or Fail |
+| Comparison | The colour threshold (0 to 1, default 0.1) and the smallest change, in percent of the pixels (default 0). Apply to new builds |
+| Connection | The repository and its default branch, with **Update from GitHub** for when the branch is renamed. Whether the GitHub App is installed, with a link to install it. **Make a new token** for CI that is not GitHub Actions: the old token stops working at once |
+| Access | Who can do what. Snapwise has no user list of its own: it uses the repository's access on GitHub |
+| Delete project | Deletes every build and review. Type the project's name to confirm |
+
+Who can change what is in [Permissions](#permissions).
 
 ### The pull request comment
 
@@ -494,7 +511,7 @@ contrast, missing labels and wrong heading order.
 Snapwise only reports **new** problems: problems the baseline did not have. A
 problem is one rule broken by one element, in one story at one screen size.
 
-Each project has a setting on its page in the review app. It applies to new
+Each project has a setting on its **Settings** tab in the review app. It applies to new
 builds. By default, anyone with write access to the repository can change it.
 The server's `SETTINGS_ACCESS` setting chooses who can: `read`, `write` or
 `admin`.
@@ -546,7 +563,7 @@ Like accessibility, Snapwise only reports **new** errors: errors the same
 story did not have in the baseline. Errors are compared by their message, or
 by the address for a failed request.
 
-The project page has a **Story errors** setting with the same choices: Off,
+The project's **Settings** tab has a **Story errors** setting with the same choices: Off,
 Warn (default) or Fail. In the review app, open the **Errors** tab of a build
 to see each error, where it came from, and the screenshot. Accepting an error
 carries over in the same way as an accessibility problem.

@@ -6,6 +6,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@snapwise/theme/theme.css';
 import './app.css';
 import { BuildsPage } from './pages/Builds.tsx';
+import { ProjectSettingsPage } from './pages/ProjectSettings.tsx';
 import { NewProjectPage } from './pages/NewProject.tsx';
 import { ProjectsPage } from './pages/Projects.tsx';
 import { ReviewPage } from './pages/Review.tsx';
@@ -23,6 +24,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/" element={<ProjectsPage />} />
         <Route path="/projects/new" element={<NewProjectPage />} />
         <Route path="/projects/:id" element={<BuildsPage />} />
+        <Route path="/projects/:id/settings" element={<ProjectSettingsPage />} />
         <Route path="/builds/:id" element={<ReviewPage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
