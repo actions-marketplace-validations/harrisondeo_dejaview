@@ -42,6 +42,12 @@ describe('GitHubAuth', () => {
     expect(await write.permission(sess(null), proj)).toBe('none');
     expect(await write.permission(sess('t'), { repo: null } as Project)).toBe('none');
   });
+
+  it('asks for a new sign-in when the GitHub token has expired', async () => {
+    const expired = (async () => new Response('Bad credentials', { status: 401 })) as unknown as typeof fetch;
+    const auth = new GitHubAuth({ clientId: 'c', clientSecret: 's', cipher, fetchFn: expired });
+    await expect(auth.permission(sess('old-token'), proj)).rejects.toMatchObject({ status: 401 });
+  });
 });
 
 describe('TokenCipher', () => {

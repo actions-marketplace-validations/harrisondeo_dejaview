@@ -1,151 +1,380 @@
 # Snapwise
 
-Self-hosted visual regression testing for Storybook: a Chromatic replacement we own.
+Snapwise finds visual changes in your Storybook. It takes a screenshot of every
+story, compares each screenshot with the approved version, and shows you what
+changed. You approve or reject each change in a web app. You run Snapwise
+yourself, so there is no limit on the number of screenshots.
 
-Done so far:
+## What Snapwise does
 
-- **Phase 1:** capture screenshots from any Storybook and compare two captures
-  locally, with an HTML review report.
-- **Phase 2:** the server: Postgres schema, S3 (or local folder) storage, upload
-  dedupe, baseline selection per commit, diff worker, approvals carried forward.
+- Takes screenshots of every story in Storybook 7 or newer. Storybook 6 also works
+  if `features.buildStoriesJson` is on.
+- Crops component stories to the component. Takes full-length screenshots of page stories.
+- Compares each screenshot with the last approved one, pixel by pixel.
+- Shows changes three ways: side by side, a slider, and a red highlight.
+- Lets people with write access to the GitHub repository approve or reject each change.
+- Remembers approvals: you approve a change one time, not again on every push.
 
-- **Phase 3:** the review app: GitHub sign-in, repo-based permissions, build
-  lists, and a review screen with approve, reject, undo, folder and bulk approve.
+## Status
 
-Next: the GitHub App and Action (phase 4).
+This is a proof of concept.
 
-## Layout
-
-| Path | What it is |
+| Part | Status |
 | --- | --- |
-| `packages/core` | Story listing, sharding, hashing, image diff and changed-region detection. Shared by the CLI and (later) the server. |
-| `packages/cli` | The `snapwise` command: `capture`, `compare-local` and `upload`, plus the HTML report. |
-| `packages/server` | API, database schema and migrations, storage, diff worker. |
-| `packages/web` | The review app (React + Vite), served by the server. |
-| `packages/theme` | Shared design tokens (light and dark), base components and icons. |
-| `examples/storybook` | A small React + Vite Storybook for trying changes. |
-| `scripts/demo.sh` | Builds the example twice, captures both and writes a report. |
+| Screenshot tool (`snapwise` command) | Works |
+| Local comparison report (no server) | Works |
+| Server: stores builds, screenshots and approvals | Works |
+| Review app: sign in, review and approve | Works |
+| Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
+| Pass or fail check on GitHub pull requests | Not built yet (next step) |
+| GitHub Action for CI | Not built yet (next step) |
 
-## Quick start
+## How it works
+
+1. CI builds your Storybook.
+2. `snapwise capture` opens each story in Chromium and saves a screenshot.
+3. `snapwise upload` sends the screenshots to the Snapwise server. It sends
+   only screenshots the server does not already have.
+4. The server finds the last approved build on an earlier commit. This is the
+   **baseline**. It compares each new screenshot with the baseline.
+5. People open the build in the review app and approve or reject each change.
+6. When all changes are approved, the build is **approved**. A build on
+   `main` with no changes becomes the next baseline.
+
+## Requirements
+
+| You need | Version | Used for |
+| --- | --- | --- |
+| Node.js | 22 or newer | Everything |
+| npm | 10 or newer | Installing packages |
+| Chromium for Playwright | Installed with `npm run setup:browser` | Taking screenshots |
+| PostgreSQL | 16 | The server's database. Not needed for the local report |
+| An S3 bucket | Any | Storing screenshots on a shared server. A local folder works for testing |
+| A GitHub App | — | Sign-in for a shared server. Not needed for local testing |
+
+Screenshots must always be taken on the same kind of machine. Different
+operating systems draw fonts differently, and Snapwise sees that as a change.
+In CI, use the Docker image `mcr.microsoft.com/playwright:v1.63.0-noble`.
+
+## Try it in 5 minutes (no server)
+
+This builds the example Storybook two times, with and without some changes,
+and compares them.
 
 ```bash
 npm install
-npm test            # unit tests + end-to-end capture test with real Chromium
-npm run demo        # then open .snapwise/demo/report/index.html
+npm run setup:browser
+npm run demo
 ```
 
-`npm run demo` builds the example Storybook as variant `a` (baseline) and
-variant `b` (with deliberate changes), captures both at 375x667 and 1280x800,
-and compares them. Variant `b` changes the primary button colour and card
-padding, adds a Badge story (new) and drops the LegacyBanner story (removed).
+Then open `.snapwise/demo/report/index.html` in your browser.
 
-To try your own change, edit a component in `examples/storybook/src` and run:
+You see 22 changed, 2 new and 2 removed screenshots. The changes are a new
+button colour and more padding in cards. The pages under **Pages** show how
+these changes look in full page layouts.
+
+## Run the server on your computer
+
+Use this to try the review app. It uses a local folder for screenshots and
+lets you sign in without GitHub.
+
+1. Install PostgreSQL 16 and create a user and a database:
+
+   ```bash
+   sudo -u postgres psql -c "CREATE USER snapwise WITH PASSWORD 'snapwise' CREATEDB;"
+   sudo -u postgres createdb -O snapwise snapwise_dev
+   ```
+
+2. Copy the example settings. They work as they are:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Build the review app and set up the database:
+
+   ```bash
+   npm run web:build
+   npm run server -- migrate
+   ```
+
+4. Create a project. The command shows a **project token** one time. Copy it.
+
+   ```bash
+   npm run server -- create-project example-storybook acme/example main
+   ```
+
+5. Start the server, then open http://localhost:3000:
+
+   ```bash
+   npm run server -- dev
+   ```
+
+6. In a second terminal, send the demo screenshots to the server. The first
+   upload becomes the baseline. The second upload is a pull request with changes.
+
+   ```bash
+   export SNAPWISE_API_URL=http://localhost:3000
+   export SNAPWISE_TOKEN=sw_...   # the token from step 4
+   npm run snapwise -- upload -d .snapwise/demo/base --commit 1111111 --branch main --ancestors "" --wait
+   npm run snapwise -- upload -d .snapwise/demo/head --commit 2222222 --branch my-change --pr 1 --ancestors 1111111 --wait
+   ```
+
+7. In the review app, open the project and then build #2.
+
+## Set up Snapwise for your team
+
+### 1. Create the S3 bucket
+
+- Create a private bucket, for example `snapwise-screenshots`. Keep "Block all public access" on.
+- You do not need CORS. Browsers load screenshots through signed links.
+- Optional: add a lifecycle rule that deletes `diffs/` and `masks/` after 90 days.
+
+### 2. Create the database
+
+Create a PostgreSQL 16 database and a user that owns it. Snapwise creates its
+own tables, and a schema called `pgboss` for its job queue.
+
+### 3. Create a GitHub App for sign-in
+
+1. In GitHub, go to your organisation's **Settings → Developer settings → GitHub Apps → New GitHub App**.
+2. Set **Callback URL** to `https://<your Snapwise address>/auth/callback`.
+3. Under **Repository permissions**, set **Metadata** to **Read-only**. No other permissions are needed for sign-in.
+4. Create the app. Then create a **client secret**.
+5. Install the app on the repositories that have Storybooks.
+6. Keep the **Client ID** and the **client secret** for step 4.
+
+### 4. Run the server
+
+Run two processes from this repository: the API and the worker. Both use the
+same settings (see [Settings](#settings)).
 
 ```bash
-(cd examples/storybook && npx storybook build -o storybook-static-mine --quiet)
-npm run snapwise -- capture -s examples/storybook/storybook-static-mine -o .snapwise/mine --viewports 375x667,1280x800
-npm run snapwise -- compare-local --base .snapwise/demo/base --head .snapwise/mine -o .snapwise/mine-report
+npm ci
+npm run setup:browser    # only needed where screenshots are taken
+npm run web:build
+npm run server -- migrate
+npm run server -- api      # the API and the review app
+npm run server -- worker   # compares screenshots in the background
 ```
 
-`npm run storybook` starts the example in dev mode on port 6006.
+The server must have a public HTTPS address so GitHub can send people back
+after sign-in.
 
-## CLI
+### 5. Create a project for each Storybook
 
 ```bash
-snapwise capture -s <storybook-static folder or URL> -o <out dir> \
-  [--viewports 375x667,1280x800] [--concurrency 8] [--shard 1/4] \
-  [--include 'button--*'] [--exclude 'legacy-*'] [--verify] [--timeout 30000]
-
-snapwise compare-local --base <capture dir> --head <capture dir> -o <report dir> \
-  [--threshold 0.1] [--min-changed-percent 0] [--fail-on-changes]
+npm run server -- create-project web-app my-org/web-app main
 ```
 
-- Stories tagged `no-snapshot` are skipped.
-- `--verify` captures each story twice and flags stories that render differently (flaky).
-- Captures run with a fixed clock, UTC time zone, reduced motion and animations off.
+The arguments are: project name, GitHub repository (`owner/name`), main branch.
+Store the token as a secret in CI, for example `SNAPWISE_TOKEN`.
 
-## Server
+### 6. Run Snapwise in CI
 
-Needs Postgres 16 and either S3 or a local folder for images.
+The GitHub Action is not built yet. A CI job needs these steps:
 
-```bash
-cd packages/server
-export DATABASE_URL=postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_dev
-# S3 (production):  STORAGE=s3 S3_BUCKET=... AWS_REGION=...   (AWS credentials from the usual chain)
-# Local folder:     STORAGE=fs FS_STORAGE_DIR=../../.snapwise/storage SIGNING_SECRET=change-me
-npx tsx src/main.ts migrate
-npx tsx src/main.ts create-project web acme/web main   # prints the CI token once
-npx tsx src/main.ts api       # HTTP API on PORT (default 3000)
-npx tsx src/main.ts worker    # diff worker (pg-boss queue in Postgres)
-npx tsx src/main.ts dev       # API + worker in one process, for development
+1. Check out the code with full history (`fetch-depth: 0`), so Snapwise can find the baseline.
+2. Build Storybook.
+3. In the Playwright Docker image, run `snapwise capture`.
+4. Run `snapwise upload` with `SNAPWISE_API_URL` and `SNAPWISE_TOKEN` set.
+
+## Permissions
+
+| Who or what | Needs | Why |
+| --- | --- | --- |
+| Snapwise server → S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket | Store and read screenshots. Make signed links |
+| Snapwise server → PostgreSQL | Owner of its own database | Create tables and the job queue |
+| CI job | The project token only | Uploads go through signed links. CI never gets AWS keys |
+| GitHub App | Repository permission **Metadata: Read-only** | Sign-in, and to see each person's access to the repository |
+| A person who **views** builds | **Read** access to the GitHub repository | Snapwise copies access from GitHub |
+| A person who **approves** changes | **Write** access to the GitHub repository | Snapwise copies access from GitHub |
+
+The S3 permissions as an IAM policy:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::snapwise-screenshots/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::snapwise-screenshots"
+    }
+  ]
+}
 ```
 
-Review app settings:
+Security notes:
 
-```bash
-SESSION_SECRET=...            # long random string; encrypts stored GitHub tokens
-AUTH=github                   # or AUTH=dev for local use: signs you in without GitHub
-GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=...   # the GitHub App's OAuth credentials
-PUBLIC_URL=https://snapwise.example.com         # GitHub callback: $PUBLIC_URL/auth/callback
-```
+- Snapwise stores only a hash of each project token, so the token cannot be read back.
+- Snapwise encrypts GitHub sign-in tokens before it stores them (AES-256-GCM).
+- Signed links to screenshots stop working after 1 hour.
 
-Build the review app once (`npm run web:build`); the server then serves it at
-`/`. For UI work, run the server with `dev` on port 3000 and `npm run web:dev`
-(Vite on port 5173, proxying `/api` and `/auth` to the server).
+## Settings
 
-Who can do what comes from the GitHub repository linked to the project: write
-access can approve and reject, read access can view, no access sees nothing.
+The server reads these from the environment, or from a `.env` file in the
+repository root. `.env.example` has working values for your own computer.
 
-Upload a capture from CI or locally:
+| Setting | Required | Example | What it does |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Yes | `postgres://snapwise:pw@db:5432/snapwise` | The database |
+| `PUBLIC_URL` | Yes | `https://snapwise.example.com` | The address people use. Used in sign-in links |
+| `PORT` | No | `3000` | The port the server listens on. Default `3000` |
+| `SESSION_SECRET` | Yes | A long random string | Encrypts stored GitHub tokens |
+| `AUTH` | No | `github` | `github` (default) or `dev`. `dev` signs you in without GitHub. Use `dev` only on your own computer |
+| `GITHUB_CLIENT_ID` | With `AUTH=github` | `Iv1.abc123` | From the GitHub App |
+| `GITHUB_CLIENT_SECRET` | With `AUTH=github` | — | From the GitHub App |
+| `STORAGE` | No | `s3` | `s3` (default) or `fs` (a local folder) |
+| `S3_BUCKET` | With `STORAGE=s3` | `snapwise-screenshots` | The bucket |
+| `AWS_REGION` | With `STORAGE=s3` | `eu-west-2` | The bucket's region. AWS credentials come from the normal AWS sources, for example an IAM role |
+| `S3_ENDPOINT` | No | `http://minio:9000` | Only for S3-compatible storage that is not AWS |
+| `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
+| `SIGNING_SECRET` | With `STORAGE=fs` | A long random string | Signs links to local files |
 
-```bash
-export SNAPWISE_API_URL=http://localhost:3000 SNAPWISE_TOKEN=sw_...
-npm run snapwise -- upload -d .snapwise/capture --pr 12 --wait
-# outside git, pass --commit, --branch and --ancestors yourself
-```
+The `snapwise` command uses:
 
-How a build is processed:
+| Setting | What it does |
+| --- | --- |
+| `SNAPWISE_API_URL` | The server address, for `upload` |
+| `SNAPWISE_TOKEN` | The project token, for `upload` |
 
-1. Each shard uploads only images the server has never stored (content hash),
-   using presigned URLs, then sends its snapshot list.
-2. When every shard is in, the server picks the base build: the newest
-   accepted (`passed` or `approved`) build on the nearest ancestor commit.
-3. Snapshots with the same hash as the base are unchanged and cost nothing.
-   The worker compares the rest, stores a diff image and a red mask, and boxes
-   the changed regions.
-4. Status: `passed` (no changes), `changes` (waiting for review), `approved`,
-   `rejected`, or `failed`. The first build on the default branch becomes the
-   baseline automatically. Removed stories need no review.
-5. An approval carries forward to later pushes on the same PR with the same
-   pixels, and to the default branch after merge.
+## Commands
 
-Server tests use `postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_test` (override with
-`TEST_DATABASE_URL`) and are skipped if it is not reachable.
+Run these from the repository root.
+
+### Screenshots: `npm run snapwise -- <command>`
+
+| Command | What it does |
+| --- | --- |
+| `capture -s <folder or URL> -o <folder>` | Takes a screenshot of every story |
+| `compare-local --base <folder> --head <folder> -o <folder>` | Compares two captures and makes an HTML report. No server needed |
+| `upload -d <folder>` | Sends a capture to the server |
+
+Useful options for `capture`:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `--viewports 375x667,1280x800` | `1280x800` | Screen sizes to use |
+| `--shard 1/4` | — | Takes only part of the stories, so CI can split the work |
+| `--include 'button--*'` | — | Takes only stories whose ID matches |
+| `--exclude 'legacy-*'` | — | Skips stories whose ID matches |
+| `--verify` | Off | Takes each screenshot two times and marks stories that change between them as flaky |
+| `--crop-padding 8` | `8` | Space in pixels around cropped component stories |
+
+Useful options for `upload`:
+
+| Option | What it does |
+| --- | --- |
+| `--pr 12` | The pull request number. Approvals on a pull request apply to later pushes to it |
+| `--wait` | Waits for the comparison and prints the result |
+| `--commit`, `--branch`, `--ancestors` | Set these when you run outside a git repository. Otherwise Snapwise reads them from git |
+| `--build-key` | Use the same value for every shard of one CI run |
+
+### Server: `npm run server -- <command>`
+
+| Command | What it does |
+| --- | --- |
+| `migrate` | Creates or updates the database tables |
+| `create-project <name> [owner/repo] [main branch]` | Creates a project and shows its token one time |
+| `api` | Runs the API and the review app |
+| `worker` | Runs the background worker that compares screenshots |
+| `dev` | Runs the API and the worker in one process. For your own computer |
+
+### Other commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run setup:browser` | Installs the Chromium version Snapwise needs |
+| `npm run demo` | Builds the example Storybook two times and compares them |
+| `npm run storybook` | Opens the example Storybook on port 6006 |
+| `npm run web:build` | Builds the review app. The server shows it at `/` |
+| `npm run web:dev` | Runs the review app with live reload on port 5173. Needs the server on port 3000 |
+| `npm test` | Runs all tests. Server tests need PostgreSQL (see [Development](#development)) |
+| `npm run typecheck` | Checks types in all packages |
+
+## Writing stories for Snapwise
+
+Snapwise decides how to take each screenshot from the story:
+
+| Story | Screenshot |
+| --- | --- |
+| Normal component story | Cropped to the component, with 8 pixels of space around it |
+| Story with `parameters: { layout: 'fullscreen' }` | The full page, including the part below the screen |
+| Story with the tag `snapwise-page` | The full page |
+| Story with the tag `snapwise-viewport` | Only what fits on the screen |
+| Story with the tag `snapwise-content` | Cropped to the content, also for fullscreen stories |
+| Story with the tag `no-snapshot` | No screenshot |
+
+To keep screenshots stable, Snapwise:
+
+- stops animations, transitions and the blinking text cursor,
+- sets the clock to 1 January 2024, 12:00 UTC,
+- uses the UTC time zone and the `en-GB` locale,
+- waits for fonts and network requests to finish.
 
 ## Review app
 
 - **Projects:** each project with its latest build.
-- **Builds:** newest first, with status, branch, PR, commit and a result summary.
-- **Review:** changes grouped by Storybook folder, filtered by To review,
-  Approved, Rejected or All, with search. Each story shows side by side,
-  slider or highlight views. Approve (`A`), reject (`R`) and undo (`U`) one
-  story; approve a whole folder or every pending change with a confirm step.
-  After a decision the next story opens. People with read access see the same
-  screens without the review buttons.
+- **Builds:** newest first, with status, branch, pull request, commit and result.
+- **Review:** changes are grouped by Storybook folder. Filter by **To review**,
+  **Approved**, **Rejected** or **All**, or search.
+- Keyboard: `A` approve, `R` reject, `U` undo, `J` and `K` next and previous,
+  `1` `2` `3` change the view, `/` search.
+- You can approve a whole folder, or all changes, with one click.
+- People with read access see the same screens without the approve and reject buttons.
 
-## Report
+Build status:
 
-The report lists changed, new and removed stories grouped by Storybook folder.
-Each story has three views (keys `1`, `2`, `3`; `J`/`K` for next and previous):
+| Status | Meaning |
+| --- | --- |
+| Passed | No changes |
+| To review | Some changes are waiting for review |
+| Approved | All changes are approved |
+| Rejected | At least one change is rejected |
+| Failed | Snapwise could not process the build |
 
-- **Side by side:** baseline and new.
-- **Slider:** drag to wipe between baseline and new.
-- **Highlight:** the new screenshot with changed pixels in red, an opacity
-  slider, and outlines around each changed region (click one to zoom in).
+The first build on the main branch is approved automatically. It becomes the
+first baseline. Removed stories need no review.
 
-## Notes
+## Project layout
 
-- Playwright is pinned to `1.63.0`. In CI, use the matching
-  `mcr.microsoft.com/playwright:v1.63.0` image so screenshots match between runs.
-- Image diffing uses pixelmatch for now (pure JavaScript, no binary download).
-  The plan's odiff can replace it in the server's diff worker if speed needs it.
+| Folder | What it contains |
+| --- | --- |
+| `packages/core` | Shared code: story lists, image comparison, changed areas |
+| `packages/cli` | The `snapwise` command and the HTML report |
+| `packages/server` | The API, database, storage and background worker |
+| `packages/web` | The review app (React) |
+| `packages/theme` | Colours, styles and icons shared by the report and the review app |
+| `examples/storybook` | An example Storybook with components and full pages |
+| `scripts/demo.sh` | The demo script |
+
+## Development
+
+```bash
+npm install
+npm run setup:browser
+npm test
+```
+
+The server tests use the database
+`postgres://snapwise:snapwise@127.0.0.1:5432/snapwise_test`. Create it like the
+database in [Run the server on your computer](#run-the-server-on-your-computer).
+To use a different database, set `TEST_DATABASE_URL`. If the database is not
+available, the server tests are skipped.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `Executable doesn't exist` when you take screenshots | Run `npm run setup:browser` |
+| `Not in a git repository` when you upload | Run inside a git repository, or set `--commit`, `--branch` and `--ancestors` |
+| Every screenshot shows as changed | Screenshots were taken on a different kind of machine or browser version. Always use the same Docker image. Then approve the changes one time on `main` |
+| A project does not show in the review app | Check that you have access to its GitHub repository, and that the project has the right `owner/repo` |
+| You must sign in again after some hours | This is normal. GitHub App sign-in tokens expire after 8 hours |
+| Fonts look different between your computer and CI | Compare only screenshots from the same machine type. Use `compare-local` on your computer, and the server for CI |

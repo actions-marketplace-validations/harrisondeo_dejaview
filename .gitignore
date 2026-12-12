@@ -3,3 +3,4 @@ dist/
 .snapwise/
 storybook-static/
 storybook-static-*/
+.env

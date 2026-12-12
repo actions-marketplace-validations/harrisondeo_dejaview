@@ -7,7 +7,7 @@ import { gitInfo } from './git.ts';
 import { upload } from './upload.ts';
 
 const program = new Command();
-program.name('snapwise').description('Snapwise: visual tests for Storybook');
+program.name('snapwise').description('Snapwise: visual regression tests for Storybook');
 program.showHelpAfterError();
 
 const collect = (value: string, previous: string[] = []) => [...previous, value];
@@ -66,7 +66,7 @@ program
 
 program
   .command('upload')
-  .description('Upload a capture folder to the visual tests server')
+  .description('Upload a capture folder to the Snapwise server')
   .option('-d, --dir <dir>', 'capture folder', '.snapwise/capture')
   .option('--api-url <url>', 'server URL (or SNAPWISE_API_URL)', process.env.SNAPWISE_API_URL)
   .option('--token <token>', 'project CI token (or SNAPWISE_TOKEN)', process.env.SNAPWISE_TOKEN)

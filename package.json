@@ -7,13 +7,15 @@
     "examples/*"
   ],
   "scripts": {
+    "setup:browser": "npx playwright@1.63.0 install chromium",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/web/tsconfig.json && tsc -p examples/storybook/tsconfig.json",
-    "snapwise": "tsx packages/cli/src/index.ts",
     "demo": "bash scripts/demo.sh",
-    "storybook": "npm run storybook -w examples/storybook",
+    "snapwise": "tsx packages/cli/src/index.ts",
+    "server": "tsx --env-file-if-exists=.env packages/server/src/main.ts",
+    "web:build": "npm run build -w packages/web",
     "web:dev": "npm run dev -w packages/web",
-    "web:build": "npm run build -w packages/web"
+    "storybook": "npm run storybook -w examples/storybook"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

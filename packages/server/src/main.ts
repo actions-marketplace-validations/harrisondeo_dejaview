@@ -6,7 +6,7 @@ import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations } from './db/client.ts';
 import { InlineQueue, PgBossQueue } from './queue.ts';
 
-const usage = `Usage: tsx src/main.ts <command>
+const usage = `Usage: npm run server -- <command>
   migrate                                   run database migrations
   create-project <name> [repo] [branch]     create a project and print its CI token
   api                                       run the HTTP API
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
     const [name, repo, branch] = args;
     if (!name) throw new Error(usage);
     const { project, token } = await createProject(db, { name, repo, defaultBranch: branch });
-    console.log(`Project ${project.name} (${project.id})\nCI token (shown once): ${token}`);
+    console.log(`Project ${project.name} (${project.id})\nProject token (shown one time, copy it now): ${token}`);
     await close();
     return;
   }

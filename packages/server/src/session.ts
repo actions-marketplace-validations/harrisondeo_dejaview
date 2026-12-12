@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { and, eq, gt, lt } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
 import { session, type Project, type Session } from './db/schema.ts';
+import { HttpError } from './errors.ts';
 
 export type Permission = 'none' | 'read' | 'write';
 
@@ -142,6 +143,8 @@ export class GitHubAuth implements AuthProvider {
     const hit = this.cache.get(key);
     if (hit && hit.until > Date.now()) return hit.value;
     const res = await this.fetchFn(`${this.api}/repos/${proj.repo}`, { headers: this.headers(token) });
+    // GitHub App user tokens expire (8 hours by default). Ask the person to sign in again.
+    if (res.status === 401) throw new HttpError(401, 'Your GitHub sign-in has expired. Sign in again.');
     let value: Permission = 'none';
     if (res.ok) {
       const body = (await res.json()) as { permissions?: { admin?: boolean; maintain?: boolean; push?: boolean; pull?: boolean } };
