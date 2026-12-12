@@ -54,8 +54,11 @@ export function ReviewPage() {
   const [confirm, setConfirm] = useState<null | { folder?: string; count: number }>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Start on "To review" when there is something to review.
-  const activeFilter: Filter = filter ?? (diffs.some((d) => d.decision === 'pending') ? 'pending' : 'all');
+  // Start on "To review" when there is something to review, unless a link
+  // (for example from the pull request comment) opens a story that is not.
+  const linked = diffs.find((d) => d.id === params.get('diff'));
+  const activeFilter: Filter = filter
+    ?? (diffs.some((d) => d.decision === 'pending') && (!linked || linked.decision === 'pending') ? 'pending' : 'all');
   const visible = useMemo(() => diffs.filter((d) => matches(d, activeFilter, query)), [diffs, activeFilter, query]);
   const selectedId = params.get('diff');
   const current = visible.find((d) => d.id === selectedId) ?? visible[0] ?? null;

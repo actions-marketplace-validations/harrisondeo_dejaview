@@ -1,8 +1,9 @@
 import { createPrivateKey, createSign, type KeyObject } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, max } from 'drizzle-orm';
 import type { BuildCounts } from './builds.ts';
 import type { Db } from './db/client.ts';
-import { build, project, type Build } from './db/schema.ts';
+import { build, diff, project, type Build } from './db/schema.ts';
+import { COMMENT_MARKER, commentBodyFor } from './github-comment.ts';
 
 export const CHECK_NAME = 'Snapwise';
 
@@ -12,6 +13,8 @@ export interface GitHubChecksOptions {
   privateKey: string;
   /** Snapwise's public address, for the check's Details link. */
   publicUrl: string;
+  /** Keep a summary comment on each pull request. Default true. */
+  comments?: boolean;
   apiUrl?: string;
   fetchFn?: typeof fetch;
   log?: (msg: string) => void;
@@ -81,6 +84,12 @@ export class GitHubChecks {
   private readonly tokens = new Map<number, { token: string; until: number }>();
   /** One update at a time per build, so a check run is never created twice. */
   private readonly queues = new Map<string, Promise<void>>();
+  /** One comment update at a time per pull request, so a comment is never posted twice. */
+  private readonly commentQueues = new Map<string, Promise<void>>();
+  /** Comment id per "owner/repo#pr". */
+  private readonly commentIds = new Map<string, number>();
+  /** Repositories where the app may not comment, so the hint is logged once. */
+  private readonly noCommentAccess = new Set<string>();
 
   constructor(private readonly db: Db, private readonly options: GitHubChecksOptions) {
     this.key = readKey(options.privateKey);
@@ -138,13 +147,73 @@ export class GitHubChecks {
 
   /** Create or update the build's check run. Never throws. */
   sync(b: Build, counts: BuildCounts): Promise<void> {
-    const previous = this.queues.get(b.id) ?? Promise.resolve();
-    const next = previous.then(() => this.syncNow(b.id, counts)).catch((err) => {
-      this.log(`[checks] Could not update the check for build ${b.id}: ${err instanceof Error ? err.message : err}`);
+    const check = this.serial(this.queues, b.id, () => this.syncNow(b.id, counts), `the check for build ${b.id}`);
+    if (this.options.comments === false || b.prNumber == null) return check;
+    const comment = this.serial(this.commentQueues, `${b.projectId}#${b.prNumber}`, () => this.syncComment(b.id, counts), `the comment for build ${b.id}`);
+    return Promise.all([check, comment]).then(() => undefined);
+  }
+
+  /** Run `task` after the previous task with the same key. Logs errors, never throws. */
+  private serial(queues: Map<string, Promise<void>>, key: string, task: () => Promise<void>, what: string): Promise<void> {
+    const next = (queues.get(key) ?? Promise.resolve()).then(task).catch((err) => {
+      this.log(`[checks] Could not update ${what}: ${err instanceof Error ? err.message : err}`);
     });
-    this.queues.set(b.id, next);
-    void next.finally(() => { if (this.queues.get(b.id) === next) this.queues.delete(b.id); });
+    queues.set(key, next);
+    void next.finally(() => { if (queues.get(key) === next) queues.delete(key); });
     return next;
+  }
+
+  /**
+   * Create or update the summary comment on the build's pull request. Only the
+   * newest build of the pull request writes it. A build without changes only
+   * updates a comment that is already there, so quiet pull requests stay quiet.
+   */
+  private async syncComment(buildId: string, counts: BuildCounts): Promise<void> {
+    const [row] = await this.db.select({ b: build, repo: project.repo }).from(build)
+      .innerJoin(project, eq(project.id, build.projectId)).where(eq(build.id, buildId));
+    if (!row?.repo || row.b.prNumber == null || ['uploading', 'diffing'].includes(row.b.status)) return;
+    const [{ newest }] = await this.db.select({ newest: max(build.number) }).from(build)
+      .where(and(eq(build.projectId, row.b.projectId), eq(build.prNumber, row.b.prNumber)));
+    if (newest !== null && newest > row.b.number) return;
+    const token = await this.tokenFor(row.repo);
+    if (!token) return;
+
+    const key = `${row.repo}#${row.b.prNumber}`;
+    const diffs = await this.db.select().from(diff).where(eq(diff.buildId, row.b.id));
+    const reviewUrl = `${this.options.publicUrl}/builds/${row.b.id}`;
+    const body = commentBodyFor(row.b, counts, diffs, reviewUrl);
+    let id = this.commentIds.get(key) ?? await this.findComment(row.repo, row.b.prNumber, token);
+    if (id) {
+      const res = await this.github(`/repos/${row.repo}/issues/comments/${id}`, { method: 'PATCH', token, body: { body } });
+      if (res.ok) { this.commentIds.set(key, id); return; }
+      if (res.status !== 404) throw new Error(`GitHub answered ${res.status} when updating the comment: ${(await res.text()).slice(0, 200)}`);
+      id = undefined; // Someone deleted it: post a new one if there is something to say.
+      this.commentIds.delete(key);
+    }
+    if (row.b.status === 'passed') return;
+    const res = await this.github(`/repos/${row.repo}/issues/${row.b.prNumber}/comments`, { method: 'POST', token, body: { body } });
+    if (res.status === 403) {
+      if (!this.noCommentAccess.has(row.repo)) {
+        this.noCommentAccess.add(row.repo);
+        this.log(`[checks] The GitHub App may not comment on pull requests in ${row.repo}. Give it the "Pull requests: Read and write" permission and accept it on the installation, or set PR_COMMENTS=false.`);
+      }
+      return;
+    }
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} when posting the comment: ${(await res.text()).slice(0, 200)}`);
+    this.commentIds.set(key, ((await res.json()) as { id: number }).id);
+  }
+
+  /** Snapwise's comment on the pull request, if there is one. */
+  private async findComment(repo: string, pr: number, token: string): Promise<number | undefined> {
+    for (let page = 1; page <= 10; page++) {
+      const res = await this.github(`/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`, { token });
+      if (!res.ok) return undefined;
+      const comments = (await res.json()) as { id: number; body?: string; performed_via_github_app?: { id: number } | null }[];
+      const ours = comments.find((c) => c.body?.startsWith(COMMENT_MARKER) && String(c.performed_via_github_app?.id ?? this.options.appId) === this.options.appId);
+      if (ours) return ours.id;
+      if (comments.length < 100) return undefined;
+    }
+    return undefined;
   }
 
   private async syncNow(buildId: string, counts: BuildCounts): Promise<void> {

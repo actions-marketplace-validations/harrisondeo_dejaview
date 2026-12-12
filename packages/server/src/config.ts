@@ -17,6 +17,8 @@ export interface Config {
   webDir: string;
   /** Set when the GitHub App can post checks. */
   githubApp: { appId: string; privateKey: string } | null;
+  /** With the GitHub App: keep a summary comment on each pull request. */
+  prComments: boolean;
   /** Days to keep builds and their screenshots. 0 keeps everything. */
   retentionDays: number;
 }
@@ -40,6 +42,8 @@ export interface Config {
  *   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET        for AUTH=github (the GitHub App's OAuth credentials)
  *   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY         optional: show a "Snapwise" check on pull requests.
  *                      The key is the GitHub App's .pem file, as text or base64.
+ *   PR_COMMENTS        "true" (default) or "false": with the GitHub App, keep a comment on each
+ *                      pull request that lists the changed stories.
  *   RETENTION_DAYS     days to keep builds and their screenshots (default 30; 0 keeps everything).
  *                      The current baseline of the default branch is always kept.
  *   WEB_DIR            built review app, default packages/web/dist
@@ -85,5 +89,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const githubApp = env.GITHUB_APP_ID ? { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY! } : null;
   const retentionDays = Number(env.RETENTION_DAYS ?? 30);
   if (!Number.isInteger(retentionDays) || retentionDays < 0) throw new Error('RETENTION_DAYS must be a whole number of days (0 keeps everything)');
-  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, retentionDays };
+  const prComments = (env.PR_COMMENTS ?? 'true') !== 'false';
+  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays };
 }
