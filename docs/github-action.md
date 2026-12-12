@@ -82,9 +82,7 @@ required check. See
 | Push and other events | Uploads the build, waits for the result, and prints it. Does not fail on changes. A build on the main branch becomes the new baseline when it has no changes, or when all of its changes are approved |
 
 Each run and each re-run makes its own build. The step also writes a short
-summary with a link to the review on the run's page. With the GitHub App set
-up on the server, the pull request also gets a
-[comment that lists the changed stories](../README.md#the-pull-request-comment).
+summary with a link to the review on the run's page.
 
 ## Inputs
 

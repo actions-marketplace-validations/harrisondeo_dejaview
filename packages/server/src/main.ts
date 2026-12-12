@@ -25,7 +25,7 @@ function statusListener(db: Db, config: Config): Services['onStatus'] {
     console.log('Pull request checks are off: set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to turn them on.');
     return undefined;
   }
-  const checks = new GitHubChecks(db, { ...config.githubApp, publicUrl: config.publicUrl, comments: config.prComments });
+  const checks = new GitHubChecks(db, { ...config.githubApp, publicUrl: config.publicUrl });
   return (b, counts) => checks.sync(b, counts);
 }
 

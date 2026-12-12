@@ -155,8 +155,7 @@ own tables, and a schema called `pgboss` for its job queue.
 2. Set **Callback URL** to `https://<your Snapwise address>/auth/callback`.
 3. Under **Repository permissions**, set:
    - **Metadata: Read-only** (for sign-in),
-   - **Checks: Read and write** (for the "Snapwise" check on pull requests),
-   - **Pull requests: Read and write** (for the summary comment on pull requests).
+   - **Checks: Read and write** (for the "Snapwise" check on pull requests).
 4. Create the app. Then:
    - create a **client secret**,
    - under **Private keys**, click **Generate a private key**. GitHub downloads a `.pem` file.
@@ -164,7 +163,7 @@ own tables, and a schema called `pgboss` for its job queue.
 6. Keep these for step 4: the **Client ID**, the **client secret**, the **App ID**
    (at the top of the app's page) and the `.pem` file.
 
-If you add a permission to an app you already installed, GitHub asks
+If you add the Checks permission to an app you already installed, GitHub asks
 the installation's owner to accept it: open **Settings → GitHub Apps** (or
 **Applications**), select the app, and click **Review request**.
 
@@ -249,7 +248,7 @@ In other CI systems, run the `snapwise-cli` Docker image yourself: see
 | Snapwise server → S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket | Store and read screenshots. Make signed links |
 | Snapwise server → PostgreSQL | Owner of its own database | Create tables and the job queue |
 | CI job | The project token only | Uploads go through signed links. CI never gets AWS keys |
-| GitHub App | Repository permissions **Metadata: Read-only**, **Checks: Read and write**, **Pull requests: Read and write** | Sign-in and each person's access to the repository. The check and the summary comment on pull requests |
+| GitHub App | Repository permission **Metadata: Read-only** | Sign-in, and to see each person's access to the repository |
 | A person who **views** builds | **Read** access to the GitHub repository | Snapwise copies access from GitHub |
 | A person who **approves** changes | **Write** access to the GitHub repository | Snapwise copies access from GitHub |
 
@@ -295,7 +294,6 @@ repository root. `.env.example` has working values for your own computer.
 | `GITHUB_CLIENT_SECRET` | With `AUTH=github` | — | From the GitHub App |
 | `GITHUB_APP_ID` | No | `123456` | From the GitHub App. With the key below, Snapwise shows a check on pull requests |
 | `GITHUB_APP_PRIVATE_KEY` | No | — | The GitHub App's private key: the `.pem` file as text, or encoded as base64 (`base64 < key.pem \| tr -d '\n'`) |
-| `PR_COMMENTS` | No | `false` | `true` (default): with the GitHub App, keep a comment on each pull request that lists the changed stories. `false` turns it off |
 | `STORAGE` | No | `s3` | `s3` (default) or `fs` (a local folder) |
 | `S3_BUCKET` | With `STORAGE=s3` | `snapwise-screenshots` | The bucket |
 | `AWS_REGION` | With `STORAGE=s3` | `eu-west-2` | The bucket's region. AWS credentials come from the normal AWS sources, for example an IAM role |
@@ -419,25 +417,6 @@ Build status:
 
 The first build on the main branch is approved automatically. It becomes the
 first baseline. Removed stories need no review.
-
-### The pull request comment
-
-With the GitHub App set up, Snapwise keeps one comment on each pull request
-that has visual changes. It lists the changed stories, each with a link
-straight to it in the review app, and what was decided:
-
-> ### 🟡 Snapwise: 2 visual changes to review
-> Build #12 · 168 snapshots · 2 changed · [Open the review](#)
->
-> | Story | Viewport | Change | Status |
-> | --- | --- | --- | --- |
-> | [Pages/Dashboard › Default](#) | 1280x800 | 4.12% | 🟡 To review |
-> | [Components/Button › Primary](#) | 375x667 | 0.85% | ✅ Approved by sam |
-
-The comment is updated, not posted again, when people review and on every
-new build. A pull request without visual changes gets no comment. The
-comment has no screenshots: they stay private in Snapwise. Set
-`PR_COMMENTS=false` to turn it off.
 
 ### When an approval carries over
 

@@ -360,16 +360,11 @@ export async function buildCounts(db: Db, b: Build): Promise<BuildCounts> {
   };
 }
 
-/** Set the build's status from its diffs. Tells `onStatus` when it changed, or always with `notify`. */
-export async function recomputeStatus(svc: Services, buildId: string, notify = false): Promise<Build> {
+export async function recomputeStatus(svc: Services, buildId: string): Promise<Build> {
   const [b] = await svc.db.select().from(build).where(eq(build.id, buildId));
   const counts = await buildCounts(svc.db, b);
   const status = statusFromDecisions({ pending: counts.pending, approved: counts.approved, rejected: counts.rejected, reviewedChanges: counts.approved });
-  if (status === b.status) {
-    // The pull request comment lists each decision, so it changes even when the status does not.
-    if (notify) await svc.onStatus?.(b, counts);
-    return b;
-  }
+  if (status === b.status) return b;
   const [updated] = await svc.db.update(build)
     .set({ status, completedAt: b.completedAt ?? new Date() })
     .where(eq(build.id, b.id)).returning();
@@ -408,6 +403,6 @@ export async function reviewDiffs(
   if (updated.length) {
     await svc.db.insert(review).values(updated.map((d) => ({ diffId: d.id, decision: decisionValue, userLogin: user })));
   }
-  return recomputeStatus(svc, b.id, updated.length > 0);
+  return recomputeStatus(svc, b.id);
 }
 
