@@ -198,3 +198,5 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 @media (max-width: 720px) { .sw-setting { grid-template-columns: 1fr; gap: 6px; } }
 .sw-setting > div > .sw-button { margin-top: 10px; }
 .sw-section.danger .sw-input { min-width: 320px; }
+
+.sw-builds-filter { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; color: var(--sw-text-2); cursor: pointer; }

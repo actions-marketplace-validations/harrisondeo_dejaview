@@ -11,7 +11,7 @@ export function Icon({ name }: { name: IconName }) {
 
 const STATUS_LABEL: Record<BuildStatus, string> = {
   uploading: 'Uploading', diffing: 'Comparing', passed: 'Passed', changes: 'To review',
-  approved: 'Approved', rejected: 'Rejected', failed: 'Failed',
+  approved: 'Approved', rejected: 'Rejected', failed: 'Failed', superseded: 'Superseded',
 };
 
 export function StatusBadge({ status }: { status: BuildStatus }) {

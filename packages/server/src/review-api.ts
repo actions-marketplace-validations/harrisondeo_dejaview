@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, count, desc, eq, lt } from 'drizzle-orm';
+import { and, count, desc, eq, lt, ne } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -296,8 +296,10 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 30)));
     const before = c.req.query('before') ? Number(c.req.query('before')) : undefined;
     const branch = c.req.query('branch');
+    const hideSuperseded = c.req.query('superseded') === 'false';
     const rows = await svc.db.select().from(build)
-      .where(and(eq(build.projectId, p.id), before ? lt(build.number, before) : undefined, branch ? eq(build.branch, branch) : undefined))
+      .where(and(eq(build.projectId, p.id), before ? lt(build.number, before) : undefined, branch ? eq(build.branch, branch) : undefined,
+        hideSuperseded ? ne(build.status, 'superseded') : undefined))
       .orderBy(desc(build.number)).limit(limit + 1);
     const page = rows.slice(0, limit);
     const counts = await countsFor(svc, page);
@@ -307,9 +309,11 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
   api.get('/builds/:id', async (c) => {
     const { build: b, project: p, permission } = await loadBuild(c, c.req.param('id'));
     const [base] = b.baseBuildId ? await svc.db.select().from(build).where(eq(build.id, b.baseBuildId)) : [];
+    const [newer] = b.supersededBy ? await svc.db.select().from(build).where(eq(build.id, b.supersededBy)) : [];
     return c.json({
       build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length, a11yMode: b.a11yMode, errorsMode: b.errorsMode },
       base: base ? { id: base.id, number: base.number, commitSha: base.commitSha, branch: base.branch } : null,
+      supersededBy: newer ? { id: newer.id, number: newer.number } : null,
       project: projectView(p, permission),
     });
   });

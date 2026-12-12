@@ -233,6 +233,15 @@ export function ReviewPage() {
       </div>
       {error && <div className="sw-banner"><ErrorBox error={error} /></div>}
       {build.status === 'failed' && <div className="sw-banner"><ErrorBox error={new Error(build.error ?? 'Processing failed')} /></div>}
+      {build.status === 'superseded' && (
+        <div className="sw-banner">
+          <div className="sw-note" role="status">
+            A newer build of this branch replaced this one before it was reviewed
+            {detail.data?.supersededBy && <>: <Link to={`/builds/${detail.data.supersededBy.id}`}>build #{detail.data.supersededBy.number}</Link></>}.
+            {' '}Review the newer build instead. This one can no longer be reviewed.
+          </div>
+        </div>
+      )}
       {['uploading', 'diffing'].includes(build.status) ? (
         <EmptyState title={build.status === 'uploading' ? 'Waiting for uploads' : 'Comparing screenshots'}>
           {build.status === 'uploading' ? `${build.shardsCompleted} of ${build.shardTotal} shards uploaded.` : 'This page updates when it is done.'}

@@ -206,6 +206,14 @@ the ruleset instead of, or as well as, the **Dejaview** check.
 | Changes waiting for review | Action required (blocks merging) |
 | All changes approved | Success |
 | A change rejected, or the build failed | Failure |
+| Superseded: a newer push replaced it before review | Cancelled (blocks merging if it is the newest) |
+
+When a newer build of the same branch has been compared, older builds of that
+branch that still wait for review, or were rejected, become **Superseded**. Nobody
+needs to review them. They are hidden from the builds list unless you tick
+**Show superseded builds**. Nothing is approved for you: approvals you made
+carry forward to the newer build as usual, and only its check decides the pull
+request.
 
 ### 4. Run the server
 

@@ -159,6 +159,8 @@ export function outcomeFor(build: Pick<BuildSummary, 'status' | 'counts' | 'revi
       return withWarning({ ok: false, message: `${changes(c.rejected ?? 0, c.a11yRejected ?? 0, c.errorsRejected ?? 0)} rejected.${review} Fix the code and push again.` });
     case 'failed':
       return { ok: false, message: `Dejaview could not process the build.${review}` };
+    case 'superseded':
+      return { ok: false, message: `A newer build of this branch replaced this one. Check the newest build.${review}` };
     default:
       return { ok: false, message: `The build did not finish in time (status: ${build.status}).${review}` };
   }

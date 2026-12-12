@@ -394,11 +394,43 @@ export async function processBuildDiffs(svc: Services, buildId: string): Promise
     });
     await carryApprovalsForward(svc, proj, b);
     await carryIssueAcceptsForward(svc, proj, b);
-    await recomputeStatus(svc, b.id);
+    const done = await recomputeStatus(svc, b.id);
+    await supersedeBuilds(svc, done);
   } catch (err) {
     await failBuild(svc, b.id, err);
     throw err;
   }
+}
+
+/** Statuses a newer build of the same branch replaces: nobody needs to finish reviewing them. */
+const SUPERSEDABLE = ['changes', 'rejected'] as const;
+/** Statuses of a newer build that can replace older ones: it finished comparing. */
+const FINISHED = ['passed', 'changes', 'approved', 'rejected'] as const;
+
+/**
+ * Mark builds of the same branch that wait for review, or were rejected, as
+ * superseded once a newer build of that branch has finished comparing. Older
+ * builds than `b` are replaced by `b`; `b` itself is replaced when a newer
+ * build finished first. Nothing is approved: approvals carry forward to the
+ * newer build as usual, and only the newest build decides the pull request.
+ */
+export async function supersedeBuilds(svc: Services, b: Build): Promise<void> {
+  if (!(FINISHED as readonly string[]).includes(b.status)) return;
+  const sameBranch = and(eq(build.projectId, b.projectId), eq(build.branch, b.branch));
+  const [newer] = await svc.db.select({ id: build.id }).from(build)
+    .where(and(sameBranch, sql`${build.number} > ${b.number}`, inArray(build.status, [...FINISHED])))
+    .orderBy(desc(build.number)).limit(1);
+  const replaced = await svc.db.update(build).set({ status: 'superseded', supersededBy: newer?.id ?? b.id })
+    .where(and(sameBranch, inArray(build.status, [...SUPERSEDABLE]), newer
+      ? sql`${build.number} <= ${b.number}`
+      : sql`${build.number} < ${b.number}`))
+    .returning();
+  if (!replaced.length) return;
+  // Builds those replaced earlier now point straight at the newest build.
+  await svc.db.update(build).set({ supersededBy: newer?.id ?? b.id })
+    .where(inArray(build.supersededBy, replaced.map((r) => r.id)));
+  const counts = await countsForBuilds(svc.db, replaced.map((r) => r.id));
+  for (const r of replaced) await svc.onStatus?.(r, counts.get(r.id)!);
 }
 
 /**
@@ -543,6 +575,7 @@ export async function buildCounts(db: Db, b: Build): Promise<BuildCounts> {
 /** Set the build's status from its diffs. Tells `onStatus` when it changed, or always with `notify`. */
 export async function recomputeStatus(svc: Services, buildId: string, notify = false): Promise<Build> {
   const [b] = await svc.db.select().from(build).where(eq(build.id, buildId));
+  if (b.status === 'superseded') return b;
   const counts = await buildCounts(svc.db, b);
   // Accessibility problems and story errors that need a decision count like visual changes.
   const accepted = counts.approved + counts.a11yAccepted + counts.errorsAccepted;

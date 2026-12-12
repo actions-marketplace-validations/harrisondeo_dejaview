@@ -135,6 +135,7 @@ kbd {
 .sw-badge.new { background: var(--sw-blue-soft); color: var(--sw-blue); }
 .sw-badge.approved, .sw-badge.passed { background: var(--sw-green-soft); color: var(--sw-green); }
 .sw-badge.rejected, .sw-badge.failed { background: var(--sw-red-soft); color: var(--sw-red); }
+.sw-badge.superseded { background: var(--sw-grey-soft); color: var(--sw-grey); }
 .sw-badge.flaky { background: none; border: 1px dashed var(--sw-border-strong); color: var(--sw-text-2); }
 .sw-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
 

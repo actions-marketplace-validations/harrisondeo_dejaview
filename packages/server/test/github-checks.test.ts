@@ -160,6 +160,15 @@ describe.skipIf(!enabled)('pull request checks', () => {
     expect(runs.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
+  it('cancels the check of a build a newer push replaced, which never counts as passing', async () => {
+    const { token } = await createProject(svc.db, { name: 'web', repo: 'acme/web' });
+    await send(token, { 'a--one': BLUE }, { commit: 'aaa0001' });
+    await send(token, { 'a--one': GREEN }, { commit: 'bbb0001', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
+    await send(token, { 'a--one': PURPLE }, { commit: 'bbb0002', branch: 'f', pr: 7, ancestors: ['aaa0001'] });
+    expect(checkCalls('bbb0001').at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'cancelled', output: { title: 'Replaced by a newer build' } });
+    expect(checkCalls('bbb0002').at(-1)!.body).toMatchObject({ conclusion: 'action_required' });
+  });
+
   it('logs and carries on when the app is not installed on the repository', async () => {
     const { token } = await createProject(svc.db, { name: 'other', repo: 'acme/other' });
     const b = await send(token, { 'a--one': BLUE }, { commit: 'ccc0001' });

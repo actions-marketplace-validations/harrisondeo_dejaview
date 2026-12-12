@@ -43,6 +43,13 @@
       "when": 1797084174469,
       "tag": "0005_story_errors",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797119489280,
+      "tag": "0006_superseded",
+      "breakpoints": true
     }
   ]
 }

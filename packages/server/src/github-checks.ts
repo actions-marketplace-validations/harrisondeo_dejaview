@@ -21,7 +21,7 @@ export interface GitHubChecksOptions {
 }
 
 type CheckStatus = 'in_progress' | 'completed';
-type Conclusion = 'success' | 'failure' | 'action_required';
+type Conclusion = 'success' | 'failure' | 'action_required' | 'cancelled';
 
 export interface CheckState {
   status: CheckStatus;
@@ -64,6 +64,9 @@ export function checkStateFor(b: Build, counts: BuildCounts, reviewUrl: string):
       return { status: 'completed', conclusion: 'failure', title: `${cap(changesPhrase(counts.rejected, counts.a11yRejected, counts.errorsRejected))} rejected`, summary: `Build #${b.number}: ${facts}. A reviewer rejected some changes.\n\n${link}` };
     case 'failed':
       return { status: 'completed', conclusion: 'failure', title: 'Dejaview could not process this build', summary: `${b.error ?? 'Unknown error'}\n\n${link}` };
+    case 'superseded':
+      // Cancelled, not skipped or neutral: those count as passing in a required check.
+      return { status: 'completed', conclusion: 'cancelled', title: 'Replaced by a newer build', summary: `Build #${b.number} was replaced by a newer build of ${b.branch} before it was reviewed. Review the newest build instead.\n\n${link}` };
   }
 }
 
@@ -200,7 +203,7 @@ export class GitHubChecks {
   private async syncComment(buildId: string, counts: BuildCounts): Promise<void> {
     const [row] = await this.db.select({ b: build, repo: project.repo }).from(build)
       .innerJoin(project, eq(project.id, build.projectId)).where(eq(build.id, buildId));
-    if (!row?.repo || row.b.prNumber == null || ['uploading', 'diffing'].includes(row.b.status)) return;
+    if (!row?.repo || row.b.prNumber == null || ['uploading', 'diffing', 'superseded'].includes(row.b.status)) return;
     const [{ newest }] = await this.db.select({ newest: max(build.number) }).from(build)
       .where(and(eq(build.projectId, row.b.projectId), eq(build.prNumber, row.b.prNumber)));
     if (newest !== null && newest > row.b.number) return;

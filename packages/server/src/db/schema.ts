@@ -12,6 +12,7 @@ export const buildStatus = pgEnum('build_status', [
   'approved', // every change approved
   'rejected', // at least one change rejected
   'failed', // processing error
+  'superseded', // a newer build of the same branch replaced it before it was reviewed
 ]);
 
 export const diffKind = pgEnum('diff_kind', ['changed', 'new', 'removed']);
@@ -47,6 +48,8 @@ export const build = pgTable('build', {
   prNumber: integer('pr_number'),
   ancestors: text('ancestors').array().notNull().default(sql`'{}'::text[]`),
   baseBuildId: uuid('base_build_id'),
+  /** The newer build of the same branch that replaced this one, when its status is superseded. */
+  supersededBy: uuid('superseded_by'),
   status: buildStatus('status').notNull().default('uploading'),
   shardTotal: integer('shard_total').notNull().default(1),
   shardsCompleted: integer('shards_completed').array().notNull().default(sql`'{}'::int[]`),

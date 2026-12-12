@@ -13,7 +13,9 @@ export function BuildsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const project = useApi<{ project: Project }>(`/projects/${id}`);
-  const first = useApi<Page>(`/projects/${id}/builds?limit=30`);
+  const [showSuperseded, setShowSuperseded] = useState(false);
+  const filter = showSuperseded ? '' : '&superseded=false';
+  const first = useApi<Page>(`/projects/${id}/builds?limit=30${filter}`);
   const [more, setMore] = useState<BuildSummary[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -23,7 +25,7 @@ export function BuildsPage() {
     if (next == null) return;
     setLoadingMore(true);
     try {
-      const page = await api<Page>(`/projects/${id}/builds?limit=30&before=${next}`);
+      const page = await api<Page>(`/projects/${id}/builds?limit=30&before=${next}${filter}`);
       setMore((m) => [...m, ...page.builds]);
       setNext(page.nextBefore);
     } finally {
@@ -37,6 +39,10 @@ export function BuildsPage() {
     <Shell crumbs={[{ label: 'Projects', to: '/' }, { label: p?.name ?? '…' }]}>
       <main className="sw-page">
         <ProjectHeader id={id!} project={p} />
+        <label className="sw-builds-filter" title="Builds that a newer build of the same branch replaced before they were reviewed">
+          <input className="sw-check" type="checkbox" checked={showSuperseded} onChange={(e) => setShowSuperseded(e.target.checked)} />
+          Show superseded builds
+        </label>
         {first.error ? <ErrorBox error={first.error} onRetry={first.reload} />
           : !first.data ? <Spinner />
           : !builds.length ? (

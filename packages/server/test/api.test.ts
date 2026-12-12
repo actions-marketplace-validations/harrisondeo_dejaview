@@ -185,6 +185,38 @@ describe.skipIf(!enabled)('API with Postgres and local storage', () => {
     expect(counts).toMatchObject({ snapshots: 2, changed: 1, removed: 0 });
   });
 
+  it('supersedes unreviewed builds of a branch once a newer build of it is compared, without approving anything', async () => {
+    await send({ 'a--one': BLUE, 'a--two': BLUE }, { commit: 'aaa0001' });
+    const first = await send({ 'a--one': GREEN, 'a--two': BLUE }, { commit: 'bbb0001', branch: 'f', pr: 4, ancestors: ['aaa0001'] });
+    const rejected = await send({ 'a--one': GREEN, 'a--two': BLUE }, { commit: 'bbb0002', branch: 'f', pr: 4, ancestors: ['aaa0001'] });
+    await reviewDiffs(svc, rejected.id, 'all-pending', 'rejected', 'sam');
+    const other = await send({ 'a--one': GREEN, 'a--two': BLUE }, { commit: 'ccc0001', branch: 'g', pr: 5, ancestors: ['aaa0001'] });
+    const latest = await send({ 'a--one': GREEN, 'a--two': PURPLE }, { commit: 'bbb0003', branch: 'f', pr: 4, ancestors: ['aaa0001'] });
+
+    expect((await statusOf(first.id)).build.status).toBe('superseded');
+    expect((await statusOf(rejected.id)).build.status).toBe('superseded');
+    expect((await statusOf(other.id)).build.status).toBe('changes');
+    const { build: newest, counts } = await statusOf(latest.id);
+    expect(newest.status).toBe('changes');
+    expect(counts).toMatchObject({ changed: 2, pending: 2, approved: 0 });
+    const rows = await svc.db.execute(sql`select superseded_by from build where id in (${first.id}, ${rejected.id})`) as unknown as { superseded_by: string }[];
+    expect(rows.every((r) => r.superseded_by === latest.id)).toBe(true);
+    await expect(reviewDiffs(svc, first.id, 'all-pending', 'approved', 'sam')).rejects.toThrow(/superseded/);
+  });
+
+  it('leaves approved builds alone, and supersedes a build when a newer one finished first', async () => {
+    await send({ 'a--one': BLUE, 'b--one': BLUE }, { commit: 'aaa0001' });
+    const approved = await send({ 'a--one': GREEN, 'b--one': BLUE }, { commit: 'bbb0001', branch: 'f', pr: 4, ancestors: ['aaa0001'] });
+    await reviewDiffs(svc, approved.id, 'all-pending', 'approved', 'sam');
+    const slow = await send({ 'a--one': PURPLE }, { commit: 'bbb0002', branch: 'f', pr: 4, ancestors: ['aaa0001'], shard: { index: 1, total: 2 }, buildKey: 'slow' });
+    const fast = await send({ 'a--one': GREY, 'b--one': BLUE }, { commit: 'bbb0003', branch: 'f', pr: 4, ancestors: ['aaa0001'] });
+    await send({ 'b--one': BLUE }, { commit: 'bbb0002', branch: 'f', pr: 4, ancestors: ['aaa0001'], shard: { index: 2, total: 2 }, buildKey: 'slow' });
+
+    expect((await statusOf(approved.id)).build.status).toBe('approved');
+    expect((await statusOf(slow.id)).build.status).toBe('superseded');
+    expect((await statusOf(fast.id)).build.status).toBe('changes');
+  });
+
   it('refuses snapshots whose images were never uploaded', async () => {
     const dir = await makeCapture(join(work, 'skip-upload'), { 'a--one': [3, 141, 59] });
     const noUpload: typeof fetch = async (input, init) => (init?.method === 'PUT' ? new Response(null, { status: 200 }) : fetch(input, init));
