@@ -1,12 +1,13 @@
 # Snapwise screenshot tool (the `snapwise` command), with Chromium.
-# Built on the official Playwright image, so every screenshot is drawn by the
-# same browser and fonts. Use this image in CI.
+# Every screenshot is drawn by the same browser and fonts. Use this image in CI.
 #
 # Build:  docker build -f cli.Dockerfile -t snapwise-cli .
 # Run:    docker run --rm -v "$PWD:/work" snapwise-cli capture -s storybook-static -o .snapwise/capture
-FROM mcr.microsoft.com/playwright:v1.63.0-noble
 
-WORKDIR /app
+# 1. Bundle the CLI into one JavaScript file, so the image needs no TypeScript
+#    tools and almost no node_modules.
+FROM node:22-bookworm-slim AS build
+WORKDIR /src
 
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
@@ -22,9 +23,32 @@ COPY packages/core packages/core
 COPY packages/theme packages/theme
 COPY packages/cli packages/cli
 
-# Let git read repositories mounted from the host, whoever owns them.
-RUN git config --system --add safe.directory '*'
+# playwright-core stays outside the bundle: it loads its own files at run time.
+RUN npx esbuild packages/cli/src/index.ts --bundle --platform=node --format=esm --target=node22 \
+      --external:playwright-core --outfile=/out/snapwise.mjs \
+      --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
+ && cp packages/theme/src/theme.css /out/theme.css \
+ && mkdir -p /out/node_modules \
+ && cp -r node_modules/playwright-core /out/node_modules/
+
+# 2. The image: Ubuntu 24.04 with Node.js, git, and only Chromium's headless
+#    shell (the browser Playwright uses for screenshots) and its fonts.
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
+COPY --from=build /out /app
+
+# git: `snapwise upload` reads the history to find the baseline. It may read
+# repositories mounted from the host, whoever owns them.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && node /app/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /tmp/* /root/.cache \
+ && chmod -R a+rX /ms-playwright \
+ && git config --system --add safe.directory '*'
 
 WORKDIR /work
-ENTRYPOINT ["/app/node_modules/.bin/tsx", "/app/packages/cli/src/index.ts"]
+ENTRYPOINT ["node", "/app/snapwise.mjs"]
 CMD ["--help"]

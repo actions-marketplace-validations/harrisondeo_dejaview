@@ -57,7 +57,7 @@ This is a proof of concept.
 
 Screenshots must always be taken on the same kind of machine. Different
 operating systems draw fonts differently, and Snapwise sees that as a change.
-In CI, use the Docker image `mcr.microsoft.com/playwright:v1.63.0-noble`.
+In CI, use the `snapwise-cli` Docker image (or the [GitHub Action](docs/github-action.md), which uses it).
 
 ## Try it in 5 minutes (no server)
 
