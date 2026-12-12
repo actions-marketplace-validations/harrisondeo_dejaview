@@ -32,9 +32,17 @@ if ! git rev-parse --verify --quiet "refs/remotes/origin/$base" >/dev/null; then
 fi
 
 # 2. Sign in to ghcr.io, where the CLI image is.
+# The login goes in a Docker config folder of its own, removed when this step
+# ends, so the token is not left on the runner. Docker's "credentials are
+# stored unencrypted" warning is only shown when the login fails.
 if [[ "$image" == ghcr.io/* && -n "${SNAPWISE_REGISTRY_TOKEN:-}" ]]; then
-  echo "$SNAPWISE_REGISTRY_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR:-snapwise}" --password-stdin >/dev/null \
-    || fail "Could not sign in to ghcr.io. Add 'packages: read' to the workflow's permissions."
+  DOCKER_CONFIG="$(mktemp -d)"
+  export DOCKER_CONFIG
+  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  if ! login_output="$(echo "$SNAPWISE_REGISTRY_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR:-snapwise}" --password-stdin 2>&1)"; then
+    echo "$login_output"
+    fail "Could not sign in to ghcr.io. Add 'packages: read' to the workflow's permissions."
+  fi
 fi
 
 cli() { docker run --rm -v "$workspace:/work" -w "/work/$workdir" "$@"; }
