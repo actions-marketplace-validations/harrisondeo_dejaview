@@ -652,3 +652,7 @@ available, the server tests are skipped.
 | A project does not show in the review app | Check that you have access to its GitHub repository, and that the project has the right `owner/repo` |
 | You must sign in again after some hours | This is normal. GitHub App sign-in tokens expire after 8 hours |
 | Fonts look different between your computer and CI | Compare only screenshots from the same machine type. Use `compare-local` on your computer, and the server for CI |
+
+## License
+
+Snapwise is open source under the [MIT License](LICENSE).
