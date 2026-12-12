@@ -23,6 +23,7 @@ PUSH=1
 [ "${1:-}" = "--no-push" ] && PUSH=0
 # shellcheck disable=SC2206
 EXTRA=(${EXTRA_BUILD_ARGS:-})
+# Note: "${EXTRA[@]+...}" below keeps an empty list working on macOS's Bash 3.2.
 
 if ! docker info >/dev/null 2>&1; then
   echo "Docker is not running. Start Docker, then try again." >&2
@@ -55,7 +56,7 @@ if [ "$PUSH" = 1 ]; then
       -t "$repo:latest" -t "$repo:sha-$SHA" \
       --label "org.opencontainers.image.source=https://github.com/$OWNER/pixelproof" \
       --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
-      "${EXTRA[@]}" --push .
+      ${EXTRA[@]+"${EXTRA[@]}"} --push .
   done
   echo
   echo "Published:"
@@ -67,7 +68,7 @@ else
     name="${entry%%:*}"; file="${entry#*:}"
     repo="ghcr.io/$OWNER/$name"
     echo "Building $repo for this computer..."
-    docker build "${EXTRA[@]}" -f "$file" -t "$repo:latest" -t "$repo:sha-$SHA" .
+    docker build ${EXTRA[@]+"${EXTRA[@]}"} -f "$file" -t "$repo:latest" -t "$repo:sha-$SHA" .
   done
   echo
   echo "Built locally (not pushed):"
