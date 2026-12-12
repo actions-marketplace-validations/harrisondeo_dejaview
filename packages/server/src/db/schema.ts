@@ -51,6 +51,7 @@ export const build = pgTable('build', {
   uniqueIndex('build_project_number').on(t.projectId, t.number),
   index('build_project_commit').on(t.projectId, t.commitSha),
   index('build_project_pr').on(t.projectId, t.prNumber),
+  index('build_created').on(t.createdAt),
 ]);
 
 /** One stored PNG, addressed by its SHA-256. Shared by every snapshot that has the same pixels. */
@@ -59,6 +60,8 @@ export const image = pgTable('image', {
   width: integer('width').notNull(),
   height: integer('height').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Last time a build used this image. Cleanup only removes images unused for a while. */
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const snapshot = pgTable('snapshot', {
@@ -72,7 +75,10 @@ export const snapshot = pgTable('snapshot', {
   width: integer('width').notNull(),
   height: integer('height').notNull(),
   flaky: boolean('flaky').notNull().default(false),
-}, (t) => [uniqueIndex('snapshot_build_story_viewport').on(t.buildId, t.storyId, t.viewport)]);
+}, (t) => [
+  uniqueIndex('snapshot_build_story_viewport').on(t.buildId, t.storyId, t.viewport),
+  index('snapshot_image').on(t.imageHash),
+]);
 
 export interface Region { x: number; y: number; width: number; height: number }
 
@@ -99,6 +105,8 @@ export const diff = pgTable('diff', {
 }, (t) => [
   uniqueIndex('diff_build_story_viewport').on(t.buildId, t.storyId, t.viewport),
   index('diff_story_head').on(t.storyId, t.viewport, t.headHash),
+  index('diff_base_hash').on(t.baseHash),
+  index('diff_head_hash').on(t.headHash),
 ]);
 
 export const review = pgTable('review', {

@@ -15,6 +15,13 @@
       "when": 1797032455087,
       "tag": "0001_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797070206586,
+      "tag": "0002_cleanup",
+      "breakpoints": true
     }
   ]
 }

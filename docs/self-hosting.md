@@ -59,6 +59,7 @@ The images are private, so Portainer must sign in to pull them.
 | `AWS_REGION` | — | Required | The bucket's region, for example `eu-west-2` |
 | `AWS_ACCESS_KEY_ID` | — | Required | AWS access key. See [Permissions](../README.md#permissions) |
 | `AWS_SECRET_ACCESS_KEY` | — | Required | AWS secret key |
+| `RETENTION_DAYS` | Optional | Optional | Days to keep builds and screenshots. Default `30`. `0` keeps everything. See [Old builds and screenshots](../README.md#old-builds-and-screenshots) |
 | `SNAPWISE_PORT` | Optional | Optional | Port for Snapwise. Default `3000` |
 | `SNAPWISE_IMAGE` | Optional | Optional | Pin a version, for example `ghcr.io/harrisondeo/snapwise:sha-1a2b3c4` |
 | `AUTH` | Optional | Optional | `github` (default). `dev` signs in without GitHub: only for a quick test on a private network |
@@ -269,7 +270,7 @@ docker start snapwise-api-1 snapwise-worker-1
 
 ## Limits
 
-- Old screenshots are not deleted yet. Watch the disk space.
+- The worker removes builds older than `RETENTION_DAYS` (default 30 days) and screenshots nobody uses, once a day. To see what it would remove, run `snapwise-server cleanup --dry-run` in the `worker` container.
 - The self-hosted S3 store is one SeaweedFS server, with no copy on another machine. Back it up.
 
 ## Troubleshooting

@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { createProject } from './auth.ts';
 import { processBuildDiffs, type Services } from './builds.ts';
+import { cleanup, scheduleCleanup } from './cleanup.ts';
 import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations, type Db } from './db/client.ts';
 import { GitHubChecks } from './github-checks.ts';
@@ -14,7 +15,8 @@ const usage = `Usage: snapwise-server <command>   (from the repository: npm run 
   create-project <name> [repo] [branch]     create a project and show its project token
   list-projects                             list projects with their GitHub repository
   api                                       run the HTTP API
-  worker                                    run the diff worker
+  worker                                    run the diff worker (also removes old builds every day)
+  cleanup [--dry-run]                       remove builds older than RETENTION_DAYS and unused screenshots now
   dev                                       API and diff worker in one process (development)`;
 
 /** Post "Snapwise" checks on pull requests when the GitHub App is configured. */
@@ -34,7 +36,7 @@ const appOptions = (config: Config) => ({
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-  const commands = ['migrate', 'create-project', 'list-projects', 'api', 'worker', 'dev'];
+  const commands = ['migrate', 'create-project', 'list-projects', 'cleanup', 'api', 'worker', 'dev'];
   if (!command || !commands.includes(command)) {
     console.log(usage);
     process.exitCode = command && !['help', '--help', '-h'].includes(command) ? 1 : 0;
@@ -63,6 +65,19 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'cleanup') {
+    const dryRun = args.includes('--dry-run');
+    if (config.retentionDays === 0) {
+      console.log('RETENTION_DAYS is 0: nothing is removed.');
+    } else {
+      const r = await cleanup({ db, storage: config.storage }, { retentionDays: config.retentionDays, dryRun });
+      console.log(`${dryRun ? 'Would remove' : 'Removed'} ${r.builds} builds older than ${config.retentionDays} days, `
+        + `${r.images} unused screenshots and ${r.diffImages} diff images.`);
+    }
+    await close();
+    return;
+  }
+
   if (command === 'create-project') {
     const [name, repo, branch] = args;
     if (!name) throw new Error(usage);
@@ -78,6 +93,7 @@ async function main(): Promise<void> {
     const svc: Services = { db, storage: config.storage, queue, onStatus: statusListener(db, config) };
     if (command === 'worker') {
       await queue.work((buildId) => processBuildDiffs(svc, buildId));
+      scheduleCleanup(svc, config.retentionDays);
       console.log('Diff worker running');
     } else {
       serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });
@@ -95,6 +111,7 @@ async function main(): Promise<void> {
     const queue = new InlineQueue((buildId) => processBuildDiffs(svc, buildId));
     svc.queue = queue;
     serve({ fetch: createApp(svc, appOptions(config)).fetch, port: config.port });
+    scheduleCleanup(svc, config.retentionDays);
     console.log(`Dev API + worker listening on ${config.publicUrl} (auth: ${config.auth.kind})`);
     return;
   }

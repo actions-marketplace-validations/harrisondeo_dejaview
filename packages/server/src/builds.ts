@@ -110,45 +110,66 @@ export async function createBuild(svc: Services, proj: Project, input: CreateBui
   return result;
 }
 
-/** Hashes the server has never stored, each with a URL to upload it to. */
+/**
+ * Cleanup holds this lock while it removes unused images, and uploads hold it
+ * (shared) while they register snapshots, so an image is never removed while
+ * a build is starting to use it.
+ */
+export const IMAGE_LOCK = 0x5357_0001;
+
+/**
+ * Hashes the server has never stored, each with a URL to upload it to. Marks
+ * the stored ones as used now, so cleanup keeps them.
+ */
 export async function missingImages(svc: Services, hashes: string[]): Promise<{ hash: string; url: string }[]> {
-  const unique = [...new Set(hashes)];
+  const known = await touchImages(svc.db, hashes);
+  const missing = [...new Set(hashes)].filter((h) => !known.has(h));
+  return Promise.all(missing.map(async (hash) => ({ hash, url: await svc.storage.presignPut(keys.image(hash), 'image/png') })));
+}
+
+/** Set "last used" on the stored images among `hashes`, and return which ones are stored. */
+async function touchImages(db: Pick<Db, 'update'>, hashes: string[]): Promise<Set<string>> {
   const known = new Set<string>();
-  for (const part of chunks(unique)) {
-    const rows = await svc.db.select({ hash: image.hash }).from(image).where(inArray(image.hash, part));
+  for (const part of chunks([...new Set(hashes)])) {
+    const rows = await db.update(image).set({ lastUsedAt: new Date() }).where(inArray(image.hash, part)).returning({ hash: image.hash });
     for (const r of rows) known.add(r.hash);
   }
-  const missing = unique.filter((h) => !known.has(h));
-  return Promise.all(missing.map(async (hash) => ({ hash, url: await svc.storage.presignPut(keys.image(hash), 'image/png') })));
+  return known;
 }
 
 export async function addSnapshots(svc: Services, b: Build, shard: number, items: SnapshotInput[]): Promise<void> {
   if (b.status !== 'uploading') throw new HttpError(409, `Build is ${b.status}, not uploading`);
   if (shard < 1 || shard > b.shardTotal) throw new HttpError(400, `Shard ${shard} is outside 1..${b.shardTotal}`);
 
-  // Register uploaded images; refuse snapshots whose image never arrived.
-  const byHash = new Map(items.map((s) => [s.hash, s]));
-  const unregistered = (await missingImages(svc, [...byHash.keys()])).map((m) => m.hash);
-  const notUploaded: string[] = [];
-  await mapLimit(unregistered, 16, async (hash) => {
-    if (!(await svc.storage.exists(keys.image(hash)))) notUploaded.push(hash);
-  });
-  if (notUploaded.length) throw new HttpError(400, `${notUploaded.length} images were not uploaded`, { hashes: notUploaded });
-  for (const part of chunks(unregistered)) {
-    await svc.db.insert(image)
-      .values(part.map((hash) => ({ hash, width: byHash.get(hash)!.width, height: byHash.get(hash)!.height })))
-      .onConflictDoNothing();
-  }
-
-  for (const part of chunks(items)) {
-    await svc.db.insert(snapshot).values(part.map((s) => ({
-      buildId: b.id, storyId: s.storyId, title: s.title, name: s.name, viewport: s.viewport,
-      imageHash: s.hash, width: s.width, height: s.height, flaky: s.flaky,
-    }))).onConflictDoUpdate({
-      target: [snapshot.buildId, snapshot.storyId, snapshot.viewport],
-      set: { imageHash: sql`excluded.image_hash`, width: sql`excluded.width`, height: sql`excluded.height`, flaky: sql`excluded.flaky` },
+  await svc.db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(${IMAGE_LOCK})`);
+    // Register uploaded images; refuse snapshots whose image never arrived.
+    const byHash = new Map(items.map((s) => [s.hash, s]));
+    const known = await touchImages(tx, [...byHash.keys()]);
+    const unregistered = [...byHash.keys()].filter((h) => !known.has(h));
+    const notUploaded: string[] = [];
+    await mapLimit(unregistered, 16, async (hash) => {
+      if (!(await svc.storage.exists(keys.image(hash)))) notUploaded.push(hash);
     });
-  }
+    if (notUploaded.length) {
+      throw new HttpError(400, `${notUploaded.length} images were not uploaded. Run the upload again.`, { hashes: notUploaded });
+    }
+    for (const part of chunks(unregistered)) {
+      await tx.insert(image)
+        .values(part.map((hash) => ({ hash, width: byHash.get(hash)!.width, height: byHash.get(hash)!.height })))
+        .onConflictDoUpdate({ target: image.hash, set: { lastUsedAt: sql`now()` } });
+    }
+
+    for (const part of chunks(items)) {
+      await tx.insert(snapshot).values(part.map((s) => ({
+        buildId: b.id, storyId: s.storyId, title: s.title, name: s.name, viewport: s.viewport,
+        imageHash: s.hash, width: s.width, height: s.height, flaky: s.flaky,
+      }))).onConflictDoUpdate({
+        target: [snapshot.buildId, snapshot.storyId, snapshot.viewport],
+        set: { imageHash: sql`excluded.image_hash`, width: sql`excluded.width`, height: sql`excluded.height`, flaky: sql`excluded.flaky` },
+      });
+    }
+  });
 }
 
 /** Mark a shard done. When the last shard is in, plan the diffs and queue the diff job. */

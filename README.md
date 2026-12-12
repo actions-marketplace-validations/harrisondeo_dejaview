@@ -27,6 +27,7 @@ This is a proof of concept.
 | Review app: sign in, review and approve | Works |
 | Sign in with GitHub | Built and unit tested, not yet tried with a real GitHub App |
 | Pass or fail check on GitHub pull requests | Works. Needs the GitHub App's App ID and private key |
+| Removes old builds and unused screenshots | Works. Once a day, keeps 30 days by default |
 | GitHub Action for CI | Not built yet (next step) |
 | Docker images and Compose files (works with Portainer) | Works. See [Build and publish the images](docs/publishing-images.md) and [Deploy Snapwise](docs/self-hosting.md) |
 | Your own S3 store (SeaweedFS) instead of AWS | Works, in the Docker Compose setup |
@@ -141,7 +142,7 @@ already have. Follow the steps below.
 
 - Create a private bucket, for example `snapwise-screenshots`. Keep "Block all public access" on.
 - You do not need CORS. Browsers load screenshots through signed links.
-- Optional: add a lifecycle rule that deletes `diffs/`, `masks/` and `heatmaps/` after 90 days.
+- Do not add a lifecycle rule that deletes objects. Snapwise removes old data itself (see [Old builds and screenshots](#old-builds-and-screenshots)), and a rule could remove screenshots that the baseline still uses.
 
 ### 2. Create the database
 
@@ -294,6 +295,7 @@ repository root. `.env.example` has working values for your own computer.
 | `S3_CREATE_BUCKET` | No | `true` | Create the bucket during `migrate`. For your own S3 store |
 | `FS_STORAGE_DIR` | With `STORAGE=fs` | `.snapwise/storage` | The folder for screenshots |
 | `SIGNING_SECRET` | No | A long random string | Signs Snapwise's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
+| `RETENTION_DAYS` | No | `30` | Days to keep builds and their screenshots. Default `30`. `0` keeps everything. See [Old builds and screenshots](#old-builds-and-screenshots) |
 
 The `snapwise` command uses:
 
@@ -343,7 +345,8 @@ Useful options for `upload`:
 | `create-project <name> [owner/repo] [main branch]` | Creates a project and shows its token one time |
 | `list-projects` | Lists projects with their GitHub repository |
 | `api` | Runs the API and the review app |
-| `worker` | Runs the background worker that compares screenshots |
+| `worker` | Runs the background worker that compares screenshots. It also removes old builds once a day |
+| `cleanup [--dry-run]` | Removes old builds and unused screenshots now. `--dry-run` only counts them |
 | `dev` | Runs the API and the worker in one process. For your own computer |
 
 ### Other commands
@@ -422,6 +425,28 @@ rule only compares with a person's own approval, never with an approval that
 was carried over, so small differences cannot add up over many builds into a
 change nobody looked at. After a merge, the build on `main` keeps the
 approvals in the same way.
+
+### Old builds and screenshots
+
+The worker removes old data once a day (and one minute after it starts):
+
+- **Builds** older than `RETENTION_DAYS` (default 30 days), with their
+  reviews and diff images.
+- **Screenshots** that no remaining build uses. A screenshot is stored once
+  and shared by every build with the same pixels, so a screenshot that a newer
+  build still uses always stays.
+
+Snapwise always keeps:
+
+- the newest accepted build on the main branch: the baseline that new pull
+  requests compare with, however old it is;
+- the base build of every build that stays;
+- the "before" image of every diff that stays;
+- screenshots that an upload used in the last 24 hours.
+
+A pull request run on GitHub compares with the newest `main` build, so pull
+requests keep working however old the branch is. To see what would go, run
+`snapwise-server cleanup --dry-run`. To keep everything, set `RETENTION_DAYS=0`.
 
 ## Project layout
 

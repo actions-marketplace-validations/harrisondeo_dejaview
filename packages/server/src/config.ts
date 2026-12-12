@@ -17,6 +17,8 @@ export interface Config {
   webDir: string;
   /** Set when the GitHub App can post checks. */
   githubApp: { appId: string; privateKey: string } | null;
+  /** Days to keep builds and their screenshots. 0 keeps everything. */
+  retentionDays: number;
 }
 
 
@@ -38,6 +40,8 @@ export interface Config {
  *   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET        for AUTH=github (the GitHub App's OAuth credentials)
  *   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY         optional: show a "Snapwise" check on pull requests.
  *                      The key is the GitHub App's .pem file, as text or base64.
+ *   RETENTION_DAYS     days to keep builds and their screenshots (default 30; 0 keeps everything).
+ *                      The current baseline of the default branch is always kept.
  *   WEB_DIR            built review app, default packages/web/dist
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -79,5 +83,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error('Set both GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to show checks on pull requests, or neither');
   }
   const githubApp = env.GITHUB_APP_ID ? { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY! } : null;
-  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp };
+  const retentionDays = Number(env.RETENTION_DAYS ?? 30);
+  if (!Number.isInteger(retentionDays) || retentionDays < 0) throw new Error('RETENTION_DAYS must be a whole number of days (0 keeps everything)');
+  return { databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, retentionDays };
 }

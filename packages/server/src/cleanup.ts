@@ -1,0 +1,145 @@
+import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import type { Db } from './db/client.ts';
+import { build, diff } from './db/schema.ts';
+import { IMAGE_LOCK } from './builds.ts';
+import { keys, type Storage } from './storage.ts';
+
+export interface CleanupOptions {
+  /** Remove builds older than this many days. */
+  retentionDays: number;
+  /** Keep images that a build used within this many hours, even when nothing points to them. */
+  imageGraceHours?: number;
+  /** Only count what would be removed. */
+  dryRun?: boolean;
+  now?: Date;
+}
+
+export interface CleanupResult {
+  builds: number;
+  /** Diff, mask and heatmap images of removed builds. */
+  diffImages: number;
+  /** Screenshots that no remaining build uses. */
+  images: number;
+}
+
+const BATCH = 500;
+const DELETE_CONCURRENCY = 16;
+
+async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await fn(item);
+  }));
+}
+
+/**
+ * Builds that cleanup must keep, whatever their age:
+ * - the newest accepted build on each project's default branch: the baseline
+ *   new pull requests compare with;
+ * - the base build of every build newer than the cutoff, so a branch that
+ *   started from an older commit keeps the baseline it compares with.
+ */
+export async function protectedBuilds(db: Db, cutoff: Date): Promise<Set<string>> {
+  const baselines = await db.execute<{ id: string }>(sql`
+    select distinct on (b.project_id) b.id
+    from build b join project p on p.id = b.project_id
+    where b.branch = p.default_branch and b.status in ('passed', 'approved')
+    order by b.project_id, b.number desc`);
+  const keep = new Set(baselines.map((r) => r.id));
+  const withBase = await db.select({ id: build.id, baseBuildId: build.baseBuildId, createdAt: build.createdAt })
+    .from(build).where(isNotNull(build.baseBuildId));
+  for (const b of withBase) {
+    if (b.createdAt >= cutoff) keep.add(b.baseBuildId!);
+  }
+  return keep;
+}
+
+/**
+ * Remove old builds and the images nobody needs any more.
+ *
+ * 1. Builds older than `retentionDays` go, with their diff images, except the
+ *    ones `protectedBuilds` keeps.
+ * 2. Screenshots go when no remaining build or diff points to them and no
+ *    upload used them in the last `imageGraceHours`. Screenshots are shared
+ *    between builds, so an image that a newer build still uses always stays.
+ */
+export async function cleanup(svc: { db: Db; storage: Storage }, options: CleanupOptions): Promise<CleanupResult> {
+  const { db, storage } = svc;
+  const now = options.now ?? new Date();
+  const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000);
+  const graceCutoff = new Date(now.getTime() - (options.imageGraceHours ?? 24) * 3_600_000);
+  const result: CleanupResult = { builds: 0, diffImages: 0, images: 0 };
+
+  const keep = await protectedBuilds(db, cutoff);
+  const old = (await db.select({ id: build.id }).from(build).where(lt(build.createdAt, cutoff)))
+    .filter((b) => !keep.has(b.id));
+
+  // 1. Old builds. Storage first, then the row: if storage fails, the next run tries again.
+  for (const b of old) {
+    const diffs = await db.select({ id: diff.id }).from(diff)
+      .where(and(eq(diff.buildId, b.id), eq(diff.kind, 'changed')));
+    const objects = diffs.flatMap((d) => [keys.diff(b.id, d.id), keys.mask(b.id, d.id), keys.heatmap(b.id, d.id)]);
+    result.builds++;
+    result.diffImages += objects.length;
+    if (options.dryRun) continue;
+    await mapLimit(objects, DELETE_CONCURRENCY, (key) => storage.delete(key));
+    await db.delete(build).where(eq(build.id, b.id));
+  }
+
+  // 2. Screenshots nobody uses.
+  const unused = sql`
+    select i.hash from image i
+    where i.last_used_at < ${graceCutoff.toISOString()}
+      and not exists (select 1 from snapshot s where s.image_hash = i.hash)
+      and not exists (select 1 from diff d where d.base_hash = i.hash)
+      and not exists (select 1 from diff d where d.head_hash = i.hash)`;
+
+  if (options.dryRun) {
+    const [row] = await db.execute<{ n: string }>(sql`select count(*) as n from (${unused}) u`);
+    result.images = Number(row.n);
+    return result;
+  }
+
+  for (;;) {
+    // The lock stops an upload from starting to use an image while it is being removed.
+    const removed = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${IMAGE_LOCK})`);
+      const rows = await tx.execute<{ hash: string }>(sql`
+        delete from image where hash in (${unused} limit ${BATCH}) returning hash`);
+      const hashes = rows.map((r) => r.hash);
+      await mapLimit(hashes, DELETE_CONCURRENCY, (hash) => storage.delete(keys.image(hash)));
+      return hashes.length;
+    });
+    result.images += removed;
+    if (removed < BATCH) break;
+  }
+  return result;
+}
+
+/** Run cleanup now and then every `everyHours` hours. Errors are logged, never thrown. */
+export function scheduleCleanup(svc: { db: Db; storage: Storage }, retentionDays: number, everyHours = 24): () => void {
+  if (retentionDays <= 0) {
+    console.log('Cleanup is off (RETENTION_DAYS=0): builds and screenshots are kept forever.');
+    return () => undefined;
+  }
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const r = await cleanup(svc, { retentionDays });
+      if (r.builds || r.images) {
+        console.log(`[cleanup] removed ${r.builds} builds older than ${retentionDays} days, ${r.images} unused screenshots and ${r.diffImages} diff images`);
+      }
+    } catch (err) {
+      console.error('[cleanup] failed:', err instanceof Error ? err.message : err);
+    } finally {
+      running = false;
+    }
+  };
+  const first = setTimeout(run, 60_000);
+  const timer = setInterval(run, everyHours * 3_600_000);
+  first.unref();
+  timer.unref();
+  return () => { clearTimeout(first); clearInterval(timer); };
+}

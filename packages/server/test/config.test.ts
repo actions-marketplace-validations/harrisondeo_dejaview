@@ -26,6 +26,12 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...base, STORAGE: 'fs', SIGNING_SECRET: 'x' }).storage).toBeInstanceOf(FsStorage);
   });
 
+  it('keeps builds for 30 days unless RETENTION_DAYS says otherwise', () => {
+    expect(loadConfig({ ...base, STORAGE: 'fs' }).retentionDays).toBe(30);
+    expect(loadConfig({ ...base, STORAGE: 'fs', RETENTION_DAYS: '0' }).retentionDays).toBe(0);
+    expect(() => loadConfig({ ...base, STORAGE: 'fs', RETENTION_DAYS: 'forever' })).toThrow('RETENTION_DAYS');
+  });
+
   it('names the missing setting', () => {
     expect(() => loadConfig({ ...base, STORAGE: 's3', AWS_REGION: 'eu-west-2' })).toThrow('S3_BUCKET');
   });
