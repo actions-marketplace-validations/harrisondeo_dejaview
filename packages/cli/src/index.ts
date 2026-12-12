@@ -90,6 +90,7 @@ program
       } catch {
         throw new Error('Not in a git repository: pass --commit, --branch and --ancestors');
       }
+      if (fromGit.warning && opts.ancestors === undefined) console.warn(`Warning: ${fromGit.warning}`);
     }
     const commitSha = opts.commit ?? fromGit!.commitSha;
     const result = await upload({

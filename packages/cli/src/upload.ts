@@ -66,6 +66,7 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
     storybookUrl: options.storybookUrl ?? null,
   });
   log(`Build #${build.number} (${build.id}), shard ${shard.index}/${shard.total}`);
+  log(`Review: ${api}/builds/${build.id}`);
 
   const fileByHash = new Map(manifest.snapshots.map((s) => [s.hash, s.file]));
   const { uploads } = await call<{ uploads: { hash: string; url: string }[] }>('POST', `/builds/${build.id}/missing`, {
