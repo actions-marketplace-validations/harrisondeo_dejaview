@@ -62,19 +62,21 @@ The containers write only to `/tmp` (an `emptyDir` of up to 512 MiB).
 
 Create a PostgreSQL 18 database called `dejaview` and a user that owns it.
 
-To connect over SSL, put the database's CA certificate in a config map, and
-use `sslmode=verify-full` with `sslrootcert` in `DATABASE_URL` (see step 4).
-For Amazon RDS:
+For Amazon RDS, use `sslmode=verify-full&sslrootcert=/app/certs/aws-rds-global-bundle.pem`
+in `DATABASE_URL` (see step 4). The image includes Amazon's RDS CA
+certificates at that path. Do not use `sslmode=require`: the database update
+works with it, but the API and the worker then fail with
+`unable to verify the first certificate`.
+
+For another database with its own CA, put the CA certificate in a config map
+(after you create the namespace in step 3). The pod mounts it at
+`/etc/dejaview/db-ca.pem`:
 
 ```bash
-curl -o db-ca.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-kubectl create namespace dejaview
 kubectl -n dejaview create configmap dejaview-db-ca --from-file=db-ca.pem
 ```
 
-The pod mounts it at `/etc/dejaview/db-ca.pem`. Do not use
-`sslmode=require`: the database update works with it, but the API and the
-worker then fail with `unable to verify the first certificate`.
+Then use `sslrootcert=/etc/dejaview/db-ca.pem` instead.
 
 ### 2. Give the pod access to the bucket
 
@@ -92,6 +94,7 @@ the config map.
 ### 3. Let the cluster pull the image
 
 ```bash
+kubectl create namespace dejaview
 kubectl -n dejaview create secret docker-registry ghcr \
   --docker-server=ghcr.io \
   --docker-username=<your GitHub user> \
@@ -110,7 +113,7 @@ Secrets, SOPS or Vault), or by hand:
 
 ```bash
 kubectl -n dejaview create secret generic dejaview \
-  --from-literal=DATABASE_URL='postgres://dejaview:<password>@<host>:5432/dejaview?sslmode=verify-full&sslrootcert=/etc/dejaview/db-ca.pem' \
+  --from-literal=DATABASE_URL='postgres://dejaview:<password>@<host>:5432/dejaview?sslmode=verify-full&sslrootcert=/app/certs/aws-rds-global-bundle.pem' \
   --from-literal=SESSION_SECRET="$(openssl rand -hex 32)" \
   --from-literal=GITHUB_CLIENT_SECRET='<from the GitHub App>' \
   --from-literal=GITHUB_APP_PRIVATE_KEY="$(base64 < app.private-key.pem | tr -d '\n')"
@@ -201,7 +204,7 @@ broken images.
 | `ImagePullBackOff` | Create the `ghcr` secret with a token that has `read:packages` (step 3) |
 | The pod stays in `Init`, or `migrate` restarts | Read `kubectl -n dejaview logs deploy/dejaview -c migrate`. It names a missing setting, or says why it cannot reach the database |
 | `Missing setting X` | Add `X` to the config map or the secret, and apply again |
-| `unable to verify the first certificate` | Use `sslmode=verify-full&sslrootcert=/etc/dejaview/db-ca.pem`, and create the `dejaview-db-ca` config map (step 1) |
+| `unable to verify the first certificate` | Use `sslmode=verify-full&sslrootcert=/app/certs/aws-rds-global-bundle.pem` (step 1) |
 | `AccessDenied` from S3 | The role or keys need the [IAM policy](../README.md#permissions) on the bucket. With IRSA, check the annotation and the role's trust policy |
 | `Could not reach ...` during upload | CI cannot reach that address. If it is the S3 bucket, set `STORAGE_LINKS: proxy` in the config map |
 | `413` during upload | Raise the ingress upload limit to at least 25 MB |

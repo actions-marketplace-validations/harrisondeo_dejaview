@@ -39,6 +39,9 @@ RUN npx esbuild packages/server/src/main.ts --bundle --minify --platform=node --
 FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=build /out /app
+# Amazon RDS CA certificates, for DATABASE_URL with
+# sslmode=verify-full&sslrootcert=/app/certs/aws-rds-global-bundle.pem
+COPY deploy/certs/aws-rds-global-bundle.pem /app/certs/aws-rds-global-bundle.pem
 
 # `dejaview-server <command>` in a container console, for example in Portainer:
 #   dejaview-server create-project web-app my-org/web-app main
