@@ -1,9 +1,11 @@
 # Dejaview server image: the API, the background worker and the review app.
 # Build:  docker build -t dejaview .
 # Run:    see deploy/compose.self-hosted-s3.yml and docs/self-hosting.md
-FROM node:22-bookworm-slim
 
-WORKDIR /app
+# 1. Build the review app and bundle the server into one minified JavaScript
+#    file. Only the built files go into the image, not the source code.
+FROM node:22-bookworm-slim AS build
+WORKDIR /src
 
 # Install packages first, so this layer is reused when only source code changes.
 COPY package.json package-lock.json ./
@@ -24,9 +26,23 @@ COPY packages/server packages/server
 COPY packages/web packages/web
 RUN npm run web:build
 
+# The server finds the migrations at ../../drizzle and the review app at
+# ../../web/dist, so keep that layout in /out.
+RUN npx esbuild packages/server/src/main.ts --bundle --minify --platform=node --format=esm --target=node22 \
+      --outfile=/out/lib/server/main.mjs \
+      --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
+ && cp -r packages/server/drizzle /out/drizzle \
+ && mkdir -p /out/web \
+ && cp -r packages/web/dist /out/web/dist
+
+# 2. The image: Node.js and the built files.
+FROM node:22-bookworm-slim
+WORKDIR /app
+COPY --from=build /out /app
+
 # `dejaview-server <command>` in a container console, for example in Portainer:
 #   dejaview-server create-project web-app my-org/web-app main
-RUN printf '#!/bin/sh\nexec /app/node_modules/.bin/tsx /app/packages/server/src/main.ts "$@"\n' > /usr/local/bin/dejaview-server \
+RUN printf '#!/bin/sh\nexec node /app/lib/server/main.mjs "$@"\n' > /usr/local/bin/dejaview-server \
     && chmod +x /usr/local/bin/dejaview-server \
     && ln -s dejaview-server /usr/local/bin/snapwise-server  # the old name still works
 
@@ -40,5 +56,5 @@ ENV NODE_ENV=production \
     FS_STORAGE_DIR=/data
 
 EXPOSE 3000
-ENTRYPOINT ["/app/node_modules/.bin/tsx", "/app/packages/server/src/main.ts"]
+ENTRYPOINT ["node", "/app/lib/server/main.mjs"]
 CMD ["api"]

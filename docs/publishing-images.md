@@ -59,6 +59,8 @@ ghcr.io before they can pull the images:
 - **GitHub Actions:** use the [Dejaview GitHub Action](github-action.md).
 
 To skip this, you can make the packages public: **Package → Package settings → Change visibility**.
+The repository can stay private. The images hold only built, minified
+JavaScript, not the source code. Minified code is hard to read, but not secret.
 
 ## Publish a new version
 

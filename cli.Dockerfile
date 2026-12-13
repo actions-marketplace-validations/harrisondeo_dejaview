@@ -4,8 +4,8 @@
 # Build:  docker build -f cli.Dockerfile -t dejaview-cli .
 # Run:    docker run --rm -v "$PWD:/work" dejaview-cli capture -s storybook-static -o .dejaview/capture
 
-# 1. Bundle the CLI into one JavaScript file, so the image needs no TypeScript
-#    tools and almost no node_modules.
+# 1. Bundle the CLI into one minified JavaScript file, so the image needs no
+#    TypeScript tools, no source code and almost no node_modules.
 FROM node:22-bookworm-slim AS build
 WORKDIR /src
 
@@ -25,7 +25,7 @@ COPY packages/cli packages/cli
 
 # playwright-core stays outside the bundle: it loads its own files at run time.
 # axe-core's script is read from disk and put into each story's page.
-RUN npx esbuild packages/cli/src/index.ts --bundle --platform=node --format=esm --target=node22 \
+RUN npx esbuild packages/cli/src/index.ts --bundle --minify --platform=node --format=esm --target=node22 \
       --external:playwright-core --outfile=/out/dejaview.mjs \
       --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
  && cp packages/theme/src/theme.css /out/theme.css \
