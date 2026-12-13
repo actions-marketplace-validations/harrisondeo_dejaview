@@ -118,3 +118,15 @@ export interface Issue {
   known: boolean;
   image: { url: string; width: number; height: number } | null;
 }
+
+export type StatsPeriod = 'day' | 'week' | 'month';
+export interface UsagePoint { start: string; builds: number; snapshots: number; imageBytes: number; diffBytes: number }
+export interface BranchUsage { branch: string; builds: number; snapshots: number; imageBytes: number; diffBytes: number }
+export interface ProjectStats {
+  period: StatsPeriod;
+  from: string;
+  to: string;
+  series: UsagePoint[];
+  branches: BranchUsage[];
+  stored: { builds: number; snapshots: number; images: number; imageBytes: number; diffBytes: number; unsized: number };
+}

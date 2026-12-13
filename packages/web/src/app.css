@@ -200,3 +200,30 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 .sw-section.danger .sw-input { min-width: 320px; }
 
 .sw-pagetabs .actions { margin-left: auto; display: flex; align-items: center; gap: 12px; padding-bottom: 2px; }
+
+/* Stats */
+.sw-stats { display: grid; gap: 20px; }
+.sw-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.sw-tile { border: 1px solid var(--sw-border); border-radius: var(--sw-radius-lg); background: var(--sw-bg); padding: 14px 16px; font-size: 13px; }
+.sw-tile .value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.sw-tile .note { color: var(--sw-text-3); font-size: 12px; margin-top: 4px; line-height: 1.4; }
+.sw-chart-card { padding: 14px 18px 10px; }
+.sw-chart-card h2, .sw-subtitle { margin: 0; font-size: 15px; }
+.sw-subtitle { margin-bottom: 10px; }
+.sw-chart-card > p { margin: 4px 0 8px; font-size: 13px; }
+.sw-chart { position: relative; }
+.sw-chart svg { display: block; overflow: visible; }
+.sw-chart .grid { stroke: var(--sw-border); stroke-width: 1; }
+.sw-chart .base { stroke: var(--sw-border-strong); stroke-width: 1; }
+.sw-chart .axis { fill: var(--sw-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sw-chart .bar { fill: var(--sw-accent); }
+.sw-chart .bar.on { fill: var(--sw-accent-ink); }
+.sw-chart .hit { fill: transparent; }
+.sw-chart g:focus { outline: none; }
+.sw-chart g:focus-visible .hit { stroke: var(--sw-accent); stroke-width: 2; }
+.sw-tooltip { position: absolute; pointer-events: none; min-width: 120px; padding: 6px 10px; border-radius: var(--sw-radius); background: var(--sw-bg); border: 1px solid var(--sw-border); box-shadow: var(--sw-shadow-sm); font-size: 12px; white-space: nowrap; }
+.sw-tooltip strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.sw-num td:not(:first-child), .sw-num th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.sw-share { display: inline-block; width: 60px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--sw-surface-2); vertical-align: middle; overflow: hidden; }
+.sw-share span { display: block; height: 100%; background: var(--sw-accent); }
+.sw-small { font-size: 12px; margin: 0; }

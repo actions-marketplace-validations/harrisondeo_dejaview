@@ -9,6 +9,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 /** Where images live. S3 in production; a local folder for development and tests. */
 export interface Storage {
   exists(key: string): Promise<boolean>;
+  /** The object's size in bytes, or null when it does not exist. */
+  size(key: string): Promise<number | null>;
   get(key: string): Promise<Buffer>;
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
@@ -79,12 +81,16 @@ export class S3Storage implements Storage {
   }
 
   async exists(key: string): Promise<boolean> {
+    return (await this.size(key)) !== null;
+  }
+
+  async size(key: string): Promise<number | null> {
     try {
-      await this.client.send(new HeadObjectCommand({ Bucket: this.options.bucket, Key: key }));
-      return true;
+      const res = await this.client.send(new HeadObjectCommand({ Bucket: this.options.bucket, Key: key }));
+      return res.ContentLength ?? 0;
     } catch (err) {
       const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-      if (status === 404 || (err as Error).name === 'NotFound') return false;
+      if (status === 404 || (err as Error).name === 'NotFound') return null;
       throw err;
     }
   }
@@ -161,7 +167,12 @@ export class FsStorage implements LinkedStorage {
   }
 
   async exists(key: string): Promise<boolean> {
-    return (await stat(this.path(key)).catch(() => null))?.isFile() ?? false;
+    return (await this.size(key)) !== null;
+  }
+
+  async size(key: string): Promise<number | null> {
+    const st = await stat(this.path(key)).catch(() => null);
+    return st?.isFile() ? st.size : null;
   }
 
   get(key: string): Promise<Buffer> {
@@ -199,6 +210,7 @@ export class ProxyStorage implements LinkedStorage {
   }
 
   exists(key: string): Promise<boolean> { return this.inner.exists(key); }
+  size(key: string): Promise<number | null> { return this.inner.size(key); }
   get(key: string): Promise<Buffer> { return this.inner.get(key); }
   put(key: string, body: Uint8Array, contentType: string): Promise<void> { return this.inner.put(key, body, contentType); }
   delete(key: string): Promise<void> { return this.inner.delete(key); }

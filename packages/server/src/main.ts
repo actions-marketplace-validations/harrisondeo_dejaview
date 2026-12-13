@@ -3,6 +3,7 @@ import { createApp, type AppOptions } from './app.ts';
 import { createProject } from './auth.ts';
 import { processBuildDiffs, type Services } from './builds.ts';
 import { cleanup, scheduleCleanup } from './cleanup.ts';
+import { fillMissingSizesLater } from './usage.ts';
 import { loadConfig, type Config } from './config.ts';
 import { connect, runMigrations, type Db } from './db/client.ts';
 import { GitHubChecks } from './github-checks.ts';
@@ -105,6 +106,7 @@ async function main(): Promise<void> {
     if (command === 'worker') {
       await queue.work((buildId) => processBuildDiffs(svc, buildId));
       scheduleCleanup(svc, config.retentionDays);
+      fillMissingSizesLater(svc);
       console.log('Diff worker running');
     } else {
       serve({ fetch: createApp(svc, appOptions(config, checks)).fetch, port: config.port });
@@ -124,6 +126,7 @@ async function main(): Promise<void> {
     svc.queue = queue;
     serve({ fetch: createApp(svc, appOptions(config, checks)).fetch, port: config.port });
     scheduleCleanup(svc, config.retentionDays);
+    fillMissingSizesLater(svc);
     console.log(`Dev API + worker listening on ${config.publicUrl} (auth: ${config.auth.kind})`);
     return;
   }

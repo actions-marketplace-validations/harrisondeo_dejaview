@@ -5,6 +5,7 @@ import { build, diff, image, issue, project, review, snapshot, type Build, type 
 import { ACCEPTED, selectBaseBuild, statusFromDecisions } from './baseline.ts';
 import { HttpError } from './errors.ts';
 import { keys, type Storage } from './storage.ts';
+import { recordUsage } from './usage.ts';
 
 export interface Queue {
   enqueueDiff(buildId: string): Promise<void>;
@@ -169,17 +170,25 @@ export async function addSnapshots(svc: Services, b: Build, shard: number, items
     const known = await touchImages(tx, [...byHash.keys()]);
     const unregistered = [...byHash.keys()].filter((h) => !known.has(h));
     const notUploaded: string[] = [];
+    const sizes = new Map<string, number>();
     await mapLimit(unregistered, 16, async (hash) => {
-      if (!(await svc.storage.exists(keys.image(hash)))) notUploaded.push(hash);
+      const bytes = await svc.storage.size(keys.image(hash));
+      if (bytes === null) notUploaded.push(hash);
+      else sizes.set(hash, bytes);
     });
     if (notUploaded.length) {
       throw new HttpError(400, `${notUploaded.length} images were not uploaded. Run the upload again.`, { hashes: notUploaded });
     }
+    let newBytes = 0;
     for (const part of chunks(unregistered)) {
-      await tx.insert(image)
-        .values(part.map((hash) => ({ hash, width: byHash.get(hash)!.width, height: byHash.get(hash)!.height })))
-        .onConflictDoUpdate({ target: image.hash, set: { lastUsedAt: sql`now()` } });
+      const rows = await tx.insert(image)
+        .values(part.map((hash) => ({ hash, width: byHash.get(hash)!.width, height: byHash.get(hash)!.height, bytes: sizes.get(hash)! })))
+        .onConflictDoUpdate({ target: image.hash, set: { lastUsedAt: sql`now()` } })
+        // xmax is 0 for a row this statement inserted, not one another upload stored first.
+        .returning({ bytes: image.bytes, inserted: sql<boolean>`xmax = 0` });
+      for (const r of rows) if (r.inserted) newBytes += r.bytes ?? 0;
     }
+    await recordUsage(tx, b, { imageBytes: newBytes });
 
     for (const part of chunks(items)) {
       await tx.insert(snapshot).values(part.map((s) => ({
@@ -203,6 +212,10 @@ export async function completeShard(svc: Services, proj: Project, buildId: strin
     const done = [...new Set([...b.shardsCompleted, shard])].sort((x, y) => x - y);
     const allIn = done.length === b.shardTotal;
     await tx.update(build).set({ shardsCompleted: done, status: allIn ? 'diffing' : 'uploading' }).where(eq(build.id, b.id));
+    if (allIn) {
+      const [{ n }] = await tx.select({ n: count() }).from(snapshot).where(eq(snapshot.buildId, b.id));
+      await recordUsage(tx, b, { builds: 1, snapshots: n });
+    }
     return allIn ? { ...b, shardsCompleted: done, status: 'diffing' as const } : null;
   });
   if (ready) {
@@ -388,9 +401,13 @@ export async function processBuildDiffs(svc: Services, buildId: string): Promise
         svc.storage.put(keys.mask(b.id, d.id), result.maskPng, 'image/png'),
         svc.storage.put(keys.heatmap(b.id, d.id), result.heatmapPng, 'image/png'),
       ]);
-      await svc.db.update(diff).set({
-        compared: true, changedPercent: result.changedPercent, regions: result.regions, width: result.width, height: result.height,
-      }).where(eq(diff.id, d.id));
+      const bytes = result.diffPng.length + result.maskPng.length + result.heatmapPng.length;
+      await svc.db.transaction(async (tx) => {
+        await tx.update(diff).set({
+          compared: true, changedPercent: result.changedPercent, regions: result.regions, width: result.width, height: result.height, bytes,
+        }).where(eq(diff.id, d.id));
+        await recordUsage(tx, b, { diffBytes: bytes });
+      });
     });
     await carryApprovalsForward(svc, proj, b);
     await carryIssueAcceptsForward(svc, proj, b);

@@ -18,6 +18,7 @@ import { BLUE, DB_URL, GREEN, dbReachable, makeCapture, resetDatabase } from './
 class MemoryStorage implements Storage {
   readonly objects = new Map<string, Uint8Array>();
   async exists(key: string) { return this.objects.has(key); }
+  async size(key: string) { return this.objects.get(key)?.length ?? null; }
   async get(key: string) { return Buffer.from(this.objects.get(key)!); }
   async put(key: string, body: Uint8Array) { this.objects.set(key, body); }
   async delete(key: string) { this.objects.delete(key); }

@@ -11,6 +11,7 @@ import type { SettingsAccess } from './config.ts';
 import { HttpError } from './errors.ts';
 import { createSession, deleteSession, findSession, type AuthProvider, type Permission, type TokenCipher } from './session.ts';
 import { keys } from './storage.ts';
+import { projectStats, type Period } from './usage.ts';
 
 export interface ReviewApiOptions {
   auth: AuthProvider;
@@ -304,6 +305,12 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const page = rows.slice(0, limit);
     const counts = await countsFor(svc, page);
     return c.json({ builds: page.map((b) => summary(b, counts.get(b.id)!)), nextBefore: rows.length > limit ? page.at(-1)!.number : null });
+  });
+
+  api.get('/projects/:id/stats', async (c) => {
+    const { project: p } = await loadProject(c, c.req.param('id'));
+    const period = z.enum(['day', 'week', 'month']).catch('day').parse(c.req.query('period')) as Period;
+    return c.json({ stats: await projectStats(svc.db, p.id, period) });
   });
 
   api.get('/builds/:id', async (c) => {

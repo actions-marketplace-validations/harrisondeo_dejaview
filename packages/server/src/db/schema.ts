@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { A11yImpact, A11yResult, StoryError } from '@dejaview/core';
 import {
-  bigint, bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
 export const buildStatus = pgEnum('build_status', [
@@ -74,6 +74,8 @@ export const image = pgTable('image', {
   hash: text('hash').primaryKey(),
   width: integer('width').notNull(),
   height: integer('height').notNull(),
+  /** File size. Null for images stored before sizes were kept, until the server fills it in. */
+  bytes: bigint('bytes', { mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   /** Last time a build used this image. Cleanup only removes images unused for a while. */
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
@@ -121,6 +123,8 @@ export const diff = pgTable('diff', {
   autoApproved: boolean('auto_approved').notNull().default(false),
   decidedBy: text('decided_by'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
+  /** Size of the diff, mask and heatmap images together. Null until they are written. */
+  bytes: bigint('bytes', { mode: 'number' }),
 }, (t) => [
   uniqueIndex('diff_build_story_viewport').on(t.buildId, t.storyId, t.viewport),
   index('diff_story_head').on(t.storyId, t.viewport, t.headHash),
@@ -168,6 +172,22 @@ export const review = pgTable('review', {
   userLogin: text('user_login').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Usage totals per project, day (UTC, of the build's start) and branch. Kept
+ * apart from builds so the history stays after cleanup removes old builds.
+ */
+export const usage = pgTable('usage', {
+  projectId: uuid('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  day: date('day', { mode: 'string' }).notNull(),
+  branch: text('branch').notNull(),
+  builds: integer('builds').notNull().default(0),
+  snapshots: integer('snapshots').notNull().default(0),
+  /** Screenshots stored for the first time. */
+  imageBytes: bigint('image_bytes', { mode: 'number' }).notNull().default(0),
+  /** Diff, mask and heatmap images. */
+  diffBytes: bigint('diff_bytes', { mode: 'number' }).notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.projectId, t.day, t.branch] })]);
 
 export type Project = typeof project.$inferSelect;
 export type Build = typeof build.$inferSelect;

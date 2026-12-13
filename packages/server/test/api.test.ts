@@ -10,9 +10,10 @@ import { createApp } from '../src/app.ts';
 import { createProject } from '../src/auth.ts';
 import { processBuildDiffs, reviewDiffs, type Services } from '../src/builds.ts';
 import { connect, runMigrations, type Database } from '../src/db/client.ts';
-import { diff, image } from '../src/db/schema.ts';
+import { diff, image, project, usage } from '../src/db/schema.ts';
 import { InlineQueue } from '../src/queue.ts';
 import { FsStorage, keys } from '../src/storage.ts';
+import { fillMissingSizes, projectStats } from '../src/usage.ts';
 import { BLUE, DB_URL, GREEN, GREY, PURPLE, dbReachable, makeCapture, resetDatabase, type Colour } from './helpers.ts';
 
 const enabled = await dbReachable();
@@ -230,5 +231,32 @@ describe.skipIf(!enabled)('API with Postgres and local storage', () => {
     const { build, counts } = await statusOf(pr.id);
     expect(build.status).toBe('passed');
     expect(counts.changed).toBe(0);
+  });
+
+  it('counts snapshots and storage per day and branch, and keeps the history when sizes are found later', async () => {
+    await send({ 'a--x': BLUE, 'b--x': GREEN }, { commit: 'ccc0001' });
+    await send({ 'a--x': PURPLE, 'b--x': GREEN }, { commit: 'ccc0002', branch: 'feature', ancestors: ['ccc0001'] });
+    const [p] = await svc.db.select().from(project);
+    const stats = await projectStats(svc.db, p.id, 'day');
+    expect(stats.series).toHaveLength(30);
+    const today = stats.series.at(-1)!;
+    const imageBytes = (await svc.db.select().from(image)).reduce((a, i) => a + i.bytes!, 0);
+    expect(today).toMatchObject({ builds: 2, snapshots: 4, imageBytes });
+    expect(today.diffBytes).toBeGreaterThan(0);
+    expect(stats.branches.map((b) => [b.branch, b.builds, b.snapshots])).toEqual([['feature', 1, 2], ['main', 1, 2]]);
+    expect(stats.branches.find((b) => b.branch === 'main')!.imageBytes).toBeGreaterThan(stats.branches.find((b) => b.branch === 'feature')!.imageBytes);
+    expect(stats.stored).toMatchObject({ builds: 2, snapshots: 4, images: 3, imageBytes, diffBytes: today.diffBytes, unsized: 0 });
+    for (const period of ['week', 'month'] as const) {
+      expect((await projectStats(svc.db, p.id, period)).series.at(-1)).toMatchObject({ builds: 2, snapshots: 4, imageBytes });
+    }
+
+    // As after an upgrade: stored files without sizes, and no bytes in the history.
+    await svc.db.update(image).set({ bytes: null });
+    await svc.db.update(diff).set({ bytes: null });
+    await svc.db.update(usage).set({ imageBytes: 0, diffBytes: 0 });
+    expect((await projectStats(svc.db, p.id, 'day')).stored.unsized).toBe(3);
+    await fillMissingSizes(svc);
+    await fillMissingSizes(svc);
+    expect(await projectStats(svc.db, p.id, 'day')).toEqual(stats);
   });
 });

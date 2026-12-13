@@ -484,6 +484,17 @@ Open a project and choose the **Settings** tab:
 
 Who can change what is in [Permissions](#permissions).
 
+### Stats
+
+Open a project and choose the **Stats** tab. It shows, for the last 30 days, 12 weeks or 12 months:
+
+- **Snapshots** and **builds** per day, week or month.
+- **Storage added**: new screenshots plus diff images. A screenshot seen before is stored once, so it counts once.
+- **Branches**: builds, snapshots and storage for each branch.
+- **Stored now**: what the project keeps in storage today.
+
+Anyone who can see the project can see its stats. Days are in UTC. The totals stay after [cleanup](#old-builds-and-screenshots) removes old builds. After an upgrade, the server counts past builds and snapshots, then measures the screenshots already stored in the background.
+
 ### The pull request comment
 
 With the GitHub App set up, Dejaview keeps one short comment on each pull

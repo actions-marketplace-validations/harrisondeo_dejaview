@@ -50,6 +50,13 @@
       "when": 1797119489280,
       "tag": "0006_superseded",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797123139815,
+      "tag": "0007_usage_stats",
+      "breakpoints": true
     }
   ]
 }

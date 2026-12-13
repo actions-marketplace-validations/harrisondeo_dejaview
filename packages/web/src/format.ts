@@ -14,3 +14,18 @@ export function timeAgo(iso: string): string {
 export const shortSha = (sha: string) => sha.slice(0, 7);
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** 1.2 MB, 340 KB. Powers of 1000, like disks and cloud bills. */
+export function formatBytes(n: number): string {
+  if (n < 1000) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1000;
+  let i = 0;
+  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString()} ${units[i]}`;
+}
+
+/** 1,284 / 12.9K / 4.2M */
+export function compactNumber(n: number): string {
+  return n < 10_000 ? n.toLocaleString() : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+}
