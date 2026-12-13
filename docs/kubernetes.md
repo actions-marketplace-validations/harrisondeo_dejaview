@@ -60,7 +60,7 @@ The containers write only to `/tmp` (an `emptyDir` of up to 512 MiB).
 
 ### 1. Create the database
 
-Create a PostgreSQL 16 database called `dejaview` and a user that owns it.
+Create a PostgreSQL 18 database called `dejaview` and a user that owns it.
 
 To connect over SSL, put the database's CA certificate in a config map, and
 use `sslmode=verify-full` with `sslrootcert` in `DATABASE_URL` (see step 4).

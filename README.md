@@ -90,7 +90,7 @@ these changes look in full page layouts.
 Use this to try the review app. It uses a local folder for screenshots and
 lets you sign in without GitHub.
 
-1. Install PostgreSQL 16 and create a user and a database:
+1. Install PostgreSQL 18 and create a user and a database:
 
    ```bash
    sudo -u postgres psql -c "CREATE USER dejaview WITH PASSWORD 'dejaview' CREATEDB;"
@@ -158,7 +158,7 @@ already have. Follow the steps below.
 
 ### 2. Create the database
 
-Create a PostgreSQL 16 database and a user that owns it. Dejaview creates its
+Create a PostgreSQL 18 database and a user that owns it. Dejaview creates its
 own tables, and a schema called `pgboss` for its job queue.
 
 ### 3. Create a GitHub App for sign-in and checks

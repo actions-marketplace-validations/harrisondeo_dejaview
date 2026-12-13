@@ -31,14 +31,15 @@ name: dejaview
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_NAME:-dejaview}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${DB_NAME:-dejaview}
     volumes:
-      - database:/var/lib/postgresql/data
+      # PostgreSQL 18 keeps its data under /var/lib/postgresql/18.
+      - database18:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -97,4 +98,4 @@ services:
         condition: service_completed_successfully
 
 volumes:
-  database:
+  database18:

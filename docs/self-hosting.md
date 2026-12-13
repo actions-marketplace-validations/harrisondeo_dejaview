@@ -251,6 +251,16 @@ docker run --rm --network dejaview_default -v "$PWD/dejaview-objects:/backup:ro"
 docker start dejaview-api-1 dejaview-worker-1
 ```
 
+### Upgrade from PostgreSQL 16
+
+The compose files now use PostgreSQL 18, with a new `database18` volume.
+PostgreSQL 18 cannot read the old data, so copy it across:
+
+1. Back up the database while the old stack runs (see [Back up](#back-up)).
+2. Update the stack with the new compose file. It starts with an empty database.
+3. Do steps 1, 2 and 4 of [Restore](#restore). The screenshots do not change.
+4. Check that the review app shows your builds. Then delete the old `dejaview_database` volume.
+
 ## Limits
 
 - The worker removes builds older than `RETENTION_DAYS` (default 30 days) and screenshots nobody uses, once a day. To see what it would remove, run `dejaview-server cleanup --dry-run` in the `worker` container.
@@ -262,7 +272,7 @@ docker start dejaview-api-1 dejaview-worker-1
 | --- | --- |
 | `denied` or `unauthorized` when the stack pulls an image | Add ghcr.io to Portainer with a token that has `read:packages`. See [step 1](#1-add-ghcrio-to-portainer) |
 | The stack does not deploy, and names a variable | Add that environment variable to the stack |
-| `migrate` fails with a password error | PostgreSQL keeps the password from the first start. Use the first `POSTGRES_PASSWORD` again, or delete the `dejaview_database` volume (this deletes all data) |
+| `migrate` fails with a password error | PostgreSQL keeps the password from the first start. Use the first `POSTGRES_PASSWORD` again, or delete the `dejaview_database18` volume (this deletes all data) |
 | A project does not show in the review app after you sign in | Dejaview shows a project only when GitHub says you can read its repository. Check that the Dejaview GitHub App is installed on that repository (**GitHub → Settings → Developer settings → GitHub Apps → your app → Install App → Configure**). Run `dejaview-server list-projects` in the `api` container to check the project's repository name. The `api` log says why a project is hidden |
 | Sign-in works, but you use an OAuth App | Use a GitHub App instead. An OAuth App cannot see private repositories, so their projects stay hidden |
 | `Could not reach …` during upload | CI cannot reach that address. With the self-hosted S3 file it must be your `PUBLIC_URL`. Check that it works from outside your network |
