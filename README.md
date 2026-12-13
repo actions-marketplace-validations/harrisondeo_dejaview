@@ -164,6 +164,9 @@ own tables, and a schema called `pgboss` for its job queue.
 ### 3. Create a GitHub App for sign-in and checks
 
 1. In GitHub, go to your organisation's **Settings → Developer settings → GitHub Apps → New GitHub App**.
+   For **GitHub App name**, use something like `Dejaview your-org`: the name must be unique on
+   GitHub, so plain "Dejaview" is taken. The name shows on the sign-in screen and on the pull
+   request comment. The check is always called **Dejaview**, whatever the app's name.
 2. Set **Callback URL** to `https://<your Dejaview address>/auth/callback`.
    Set **Setup URL** to `https://<your Dejaview address>/projects/new`, and tick
    **Redirect on update**, so GitHub sends people back to Dejaview after they install the app.
