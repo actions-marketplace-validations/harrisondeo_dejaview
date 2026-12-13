@@ -57,6 +57,7 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 .sw-decision-text.approved { color: var(--sw-green); }
 .sw-decision-text.rejected { color: var(--sw-red); }
 .sw-storyhead .count { font-size: 12px; margin-right: 6px; }
+.sw-storyhead .sw-storylink { font-size: 13px; white-space: nowrap; }
 .sw-region { padding: 0; }
 .sw-main { min-height: 0; }
 

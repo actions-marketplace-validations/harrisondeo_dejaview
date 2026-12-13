@@ -89,6 +89,7 @@ echo "::endgroup::"
 # out a merge commit, from which the CLI finds the newest baseline on $base.
 upload_args=(--base-branch "$base" --build-key "${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}")
 [ -n "$shard" ] && upload_args+=(--shard "$shard")
+[ "${DEJAVIEW_HOST_STORYBOOK:-false}" = "true" ] && upload_args+=(--storybook-dir "$storybook")
 if [ -n "${DEJAVIEW_PR_NUMBER:-}" ]; then
   upload_args+=(--commit "$DEJAVIEW_PR_HEAD_SHA" --branch "${GITHUB_HEAD_REF:-pr-$DEJAVIEW_PR_NUMBER}" --pr "$DEJAVIEW_PR_NUMBER")
   if [ "${DEJAVIEW_FAIL_ON_CHANGES:-true}" = "true" ]; then upload_args+=(--fail-on-changes); else upload_args+=(--wait); fi
@@ -106,10 +107,11 @@ set -e
 
 # 6. Outputs and a summary on the run's page.
 review_url="$(grep -o 'Review: [^ ]*' "$log" | head -1 | cut -d' ' -f2 || true)"
+storybook_url="$(grep -o '^Storybook: [^ ]*' "$log" | head -1 | cut -d' ' -f2 || true)"
 result="$(grep -E '^Build #[0-9]+: ' "$log" | tail -1 | sed -E 's/^Build #[0-9]+: //' || true)"
 status="${result%% *}"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  { echo "review-url=$review_url"; echo "status=$status"; } >> "$GITHUB_OUTPUT"
+  { echo "review-url=$review_url"; echo "status=$status"; echo "storybook-url=$storybook_url"; } >> "$GITHUB_OUTPUT"
 fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
@@ -117,6 +119,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo
     if [ "$code" = 0 ]; then echo "✅ ${result:-Uploaded}"; else echo "❌ ${result:-Failed. See the step log.}"; fi
     [ -n "$review_url" ] && { echo; echo "[Open the review]($review_url)"; }
+    [ -n "$storybook_url" ] && { echo; echo "[Open this build's Storybook]($storybook_url)"; }
     [ "$code" != 0 ] && [ "$status" = "changes" ] && { echo; echo "Approve the changes in Dejaview, then click **Re-run jobs**."; }
     true
   } >> "$GITHUB_STEP_SUMMARY"

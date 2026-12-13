@@ -29,7 +29,7 @@ export interface ReviewApiOptions {
 
 type Env = { Variables: { session: Session } };
 
-const SESSION_COOKIE = 'sw_session';
+export const SESSION_COOKIE = 'sw_session';
 const STATE_COOKIE = 'sw_oauth_state';
 
 export interface BuildSummary {
@@ -334,7 +334,7 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     const [base] = b.baseBuildId ? await svc.db.select().from(build).where(eq(build.id, b.baseBuildId)) : [];
     const [newer] = b.supersededBy ? await svc.db.select().from(build).where(eq(build.id, b.supersededBy)) : [];
     return c.json({
-      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length, a11yMode: b.a11yMode, errorsMode: b.errorsMode },
+      build: { ...summary(b, await buildCounts(svc.db, b)), storybookUrl: b.storybookUrl, storybookHosted: !!b.storybookHostedAt, error: b.error, shardTotal: b.shardTotal, shardsCompleted: b.shardsCompleted.length, a11yMode: b.a11yMode, errorsMode: b.errorsMode },
       base: base ? { id: base.id, number: base.number, commitSha: base.commitSha, branch: base.branch } : null,
       supersededBy: newer ? { id: newer.id, number: newer.number } : null,
       project: projectView(p, permission),

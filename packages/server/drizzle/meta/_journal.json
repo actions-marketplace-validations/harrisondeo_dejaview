@@ -57,6 +57,13 @@
       "when": 1797123139815,
       "tag": "0007_usage_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797183577041,
+      "tag": "0008_hosted_storybook",
+      "breakpoints": true
     }
   ]
 }

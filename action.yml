@@ -32,6 +32,11 @@ inputs:
   shard:
     description: For big Storybooks split over parallel jobs, this job's part, for example 1/4. Empty means one job.
     default: ""
+  host-storybook:
+    description: >
+      "true" to also upload the built Storybook, so Dejaview hosts this exact version with a link
+      on each build. Only changed files are uploaded. "true" or "false".
+    default: "false"
   capture-args:
     description: "More options for `dejaview capture`, separated by spaces, without quotes. For example: --exclude *--loading"
     default: ""
@@ -49,6 +54,9 @@ outputs:
   review-url:
     description: Link to this build in the Dejaview review app.
     value: ${{ steps.dejaview.outputs.review-url }}
+  storybook-url:
+    description: Link to this build's hosted Storybook, when host-storybook is on.
+    value: ${{ steps.dejaview.outputs.storybook-url }}
   status:
     description: The build's status, for example passed, changes, approved, rejected or failed.
     value: ${{ steps.dejaview.outputs.status }}
@@ -68,6 +76,7 @@ runs:
         DEJAVIEW_FAIL_ON_CHANGES: ${{ inputs.fail-on-changes }}
         DEJAVIEW_SHARD: ${{ inputs.shard }}
         DEJAVIEW_CAPTURE_ARGS: ${{ inputs.capture-args }}
+        DEJAVIEW_HOST_STORYBOOK: ${{ inputs.host-storybook }}
         DEJAVIEW_BASE_BRANCH: ${{ inputs.base-branch }}
         DEJAVIEW_CLI_IMAGE: ${{ inputs.cli-image }}
         DEJAVIEW_REGISTRY_TOKEN: ${{ inputs.registry-token }}

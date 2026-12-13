@@ -29,3 +29,21 @@ export function formatBytes(n: number): string {
 export function compactNumber(n: number): string {
   return n < 10_000 ? n.toLocaleString() : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 }
+
+/**
+ * A link to a build's Storybook, opened at one story when `storyId` is given:
+ * the copy Dejaview hosts, or else the address the build was uploaded with.
+ */
+export function storybookLink(build: { id: string; storybookHosted?: boolean; storybookUrl: string | null }, storyId?: string): string | null {
+  const query = storyId ? `?path=${encodeURIComponent(`/story/${storyId}`).replace(/%2F/g, '/')}` : '';
+  if (build.storybookHosted) return `/storybook/${build.id}${query}`;
+  if (!build.storybookUrl) return null;
+  if (!query) return build.storybookUrl;
+  try {
+    const url = new URL(build.storybookUrl);
+    url.searchParams.set('path', `/story/${storyId}`);
+    return url.toString();
+  } catch {
+    return build.storybookUrl;
+  }
+}

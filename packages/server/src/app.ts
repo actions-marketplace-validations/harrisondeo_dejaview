@@ -11,8 +11,10 @@ import {
 import { project, type Project } from './db/schema.ts';
 import { HttpError } from './errors.ts';
 import { CI_TOKEN_SECONDS, isCiToken, signCiToken, verifyCiToken, type GitHubOidcVerifier } from './oidc.ts';
-import { createReviewApi, type ReviewApiOptions } from './review-api.ts';
+import { createReviewApi, SESSION_COOKIE, type ReviewApiOptions } from './review-api.ts';
 import { hasLinks } from './storage.ts';
+import { missingStorybookFiles, saveStorybook, StorybookGrants, storybookFilesBody, storybookRoutes } from './storybook.ts';
+import { randomBytes } from 'node:crypto';
 
 /** Largest screenshot the API accepts through its own links. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -92,6 +94,11 @@ export interface AppOptions {
     /** Dejaview's public address, for messages. */
     publicUrl: string;
   };
+  /**
+   * Signs links to hosted Storybooks. Give the same value to every API
+   * server. Default: a random key, so links break when the server restarts.
+   */
+  storybookSecret?: string;
 }
 
 export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
@@ -108,6 +115,8 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
   // into clicking Approve), and browsers must trust the content type given.
   app.use('*', async (c, next) => {
     await next();
+    // Hosted Storybooks set their own: a sandbox, and the manager shows the preview in a frame.
+    if (c.req.path.startsWith('/storybooks/')) return;
     c.header('x-frame-options', 'DENY');
     c.header('content-security-policy', "frame-ancestors 'none'");
     c.header('x-content-type-options', 'nosniff');
@@ -175,7 +184,26 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
     return c.json({ build: b, counts: await buildCounts(svc.db, b) });
   });
 
+  // Hosted Storybook: the CLI asks which files are missing, uploads them, then registers the list.
+  ci.post('/builds/:id/storybook/missing', async (c) => {
+    const b = await getBuild(svc.db, c.get('project').id, c.req.param('id'));
+    const { files } = await body(c, storybookFilesBody);
+    return c.json(await missingStorybookFiles(svc, b, files));
+  });
+
+  ci.post('/builds/:id/storybook', async (c) => {
+    const b = await getBuild(svc.db, c.get('project').id, c.req.param('id'));
+    const { files } = await body(c, storybookFilesBody);
+    return c.json({ ok: true, ...(await saveStorybook(svc, b, files)) });
+  });
+
   app.route('/api/ci', ci);
+
+  app.route('/', storybookRoutes(svc, {
+    grants: new StorybookGrants(options.storybookSecret ?? randomBytes(32).toString('hex')),
+    auth: options.review?.auth,
+    sessionCookie: SESSION_COOKIE,
+  }));
 
   // Dejaview's own signed links: for local-folder storage and for proxy mode.
   if (hasLinks(svc.storage)) {
@@ -211,7 +239,7 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
     app.use('/assets/*', serveStatic({ root: webDir, onFound: (_p, c) => { c.header('cache-control', 'public, max-age=31536000, immutable'); } }));
     app.get('/favicon.svg', serveStatic({ root: webDir }));
     app.get('*', (c) => {
-      if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/auth/')) throw new HttpError(404, 'Not found');
+      if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/auth/') || c.req.path.startsWith('/storybooks/')) throw new HttpError(404, 'Not found');
       return c.html(indexHtml);
     });
   }

@@ -31,6 +31,10 @@ export const keys = {
    */
   upload: (buildId: string, hash: string) => `uploads/${buildId}/${hash}.png`,
   uploads: (buildId: string) => `uploads/${buildId}/`,
+  /** One file of a hosted Storybook. Shared by every build that has the same file. */
+  storybookFile: (hash: string) => `storybook/${hash.slice(0, 2)}/${hash}`,
+  /** Where the CLI uploads a Storybook file for one build, checked like screenshots before it moves. */
+  storybookUpload: (buildId: string, hash: string) => `uploads/${buildId}/storybook/${hash}`,
   diff: (buildId: string, diffId: string) => `diffs/${buildId}/${diffId}.png`,
   mask: (buildId: string, diffId: string) => `masks/${buildId}/${diffId}.png`,
   heatmap: (buildId: string, diffId: string) => `heatmaps/${buildId}/${diffId}.png`,

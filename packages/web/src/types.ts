@@ -68,7 +68,7 @@ export interface Project {
 }
 
 export interface BuildDetail {
-  build: BuildSummary & { storybookUrl: string | null; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: CheckMode | null; errorsMode: CheckMode | null };
+  build: BuildSummary & { storybookUrl: string | null; storybookHosted?: boolean; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: CheckMode | null; errorsMode: CheckMode | null };
   base: { id: string; number: number; commitSha: string; branch: string } | null;
   supersededBy: { id: string; number: number } | null;
   project: Project;
@@ -120,13 +120,13 @@ export interface Issue {
 }
 
 export type StatsPeriod = 'day' | 'week' | 'month';
-export interface UsagePoint { start: string; builds: number; snapshots: number; imageBytes: number; diffBytes: number }
-export interface BranchUsage { branch: string; builds: number; snapshots: number; imageBytes: number; diffBytes: number }
+export interface UsagePoint { start: string; builds: number; snapshots: number; imageBytes: number; diffBytes: number; storybookBytes: number }
+export interface BranchUsage { branch: string; builds: number; snapshots: number; imageBytes: number; diffBytes: number; storybookBytes: number }
 export interface ProjectStats {
   period: StatsPeriod;
   from: string;
   to: string;
   series: UsagePoint[];
   branches: BranchUsage[];
-  stored: { builds: number; snapshots: number; images: number; imageBytes: number; diffBytes: number; unsized: number };
+  stored: { builds: number; snapshots: number; images: number; imageBytes: number; diffBytes: number; unsized: number; storybookFiles: number; storybookBytes: number };
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { createApp, type AppOptions } from './app.ts';
 import { createProject } from './auth.ts';
@@ -43,6 +44,8 @@ const appOptions = (config: Config, checks: GitHubChecks | null): AppOptions => 
   },
   webDir: config.webDir,
   oidc: { verifier: new GitHubOidcVerifier({ audience: config.publicUrl }), secret: config.ciSecret, publicUrl: config.publicUrl },
+  // Its own key, derived from SESSION_SECRET, so every API server signs the same Storybook links.
+  storybookSecret: createHash('sha256').update(`dejaview-storybook:${config.ciSecret}`).digest('hex'),
 });
 
 async function main(): Promise<void> {
@@ -83,7 +86,7 @@ async function main(): Promise<void> {
     } else {
       const r = await cleanup({ db, storage: config.storage }, { retentionDays: config.retentionDays, dryRun });
       console.log(`${dryRun ? 'Would remove' : 'Removed'} ${r.builds} builds older than ${config.retentionDays} days, `
-        + `${r.images} unused screenshots and ${r.diffImages} diff images.`);
+        + `${r.images} unused screenshots, ${r.diffImages} diff images and ${r.storybookFiles} Storybook files.`);
     }
     await close();
     return;
