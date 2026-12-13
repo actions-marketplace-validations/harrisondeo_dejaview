@@ -39,10 +39,10 @@ export function BuildsPage() {
     <Shell crumbs={[{ label: 'Projects', to: '/' }, { label: p?.name ?? '…' }]}>
       <main className="sw-page">
         <ProjectHeader id={id!} project={p} actions={(
-          <label className="sw-builds-filter" title="Builds that a newer build of the same branch replaced before they were reviewed">
-            <input className="sw-check" type="checkbox" checked={showSuperseded} onChange={(e) => setShowSuperseded(e.target.checked)} />
-            Show superseded
-          </label>
+          <div className="sw-seg" role="group" aria-label="Which builds">
+            <button aria-pressed={!showSuperseded} onClick={() => setShowSuperseded(false)} title="Hide builds that a newer build of the same branch replaced before they were reviewed">Current</button>
+            <button aria-pressed={showSuperseded} onClick={() => setShowSuperseded(true)} title="Also show superseded builds">All</button>
+          </div>
         )} />
         {first.error ? <ErrorBox error={first.error} onRetry={first.reload} />
           : !first.data ? <Spinner />

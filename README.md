@@ -210,8 +210,8 @@ the ruleset instead of, or as well as, the **Dejaview** check.
 
 When a newer build of the same branch has been compared, older builds of that
 branch that still wait for review, or were rejected, become **Superseded**. Nobody
-needs to review them. They are hidden from the builds list unless you tick
-**Show superseded builds**. Nothing is approved for you: approvals you made
+needs to review them. The builds list hides them unless you choose **All** instead of
+**Current**. Nothing is approved for you: approvals you made
 carry forward to the newer build as usual, and only its check decides the pull
 request.
 
