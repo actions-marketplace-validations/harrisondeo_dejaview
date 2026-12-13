@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, resolve, sep } from 'node:path';
 import {
-  CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, PutObjectCommand, S3Client,
+  CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -14,6 +14,8 @@ export interface Storage {
   get(key: string): Promise<Buffer>;
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Keys that start with `prefix`. */
+  list(prefix: string): Promise<string[]>;
   /** A URL the CLI can PUT a PNG to without credentials. */
   presignPut(key: string, contentType: string, expiresInSec?: number): Promise<string>;
   /** A URL a browser can GET the object from. */
@@ -22,6 +24,13 @@ export interface Storage {
 
 export const keys = {
   image: (hash: string) => `images/${hash.slice(0, 2)}/${hash}.png`,
+  /**
+   * Where the CLI uploads a screenshot for one build. The server checks that
+   * the file matches its hash before it moves it to `image`, so an upload can
+   * never replace a screenshot that other builds share.
+   */
+  upload: (buildId: string, hash: string) => `uploads/${buildId}/${hash}.png`,
+  uploads: (buildId: string) => `uploads/${buildId}/`,
   diff: (buildId: string, diffId: string) => `diffs/${buildId}/${diffId}.png`,
   mask: (buildId: string, diffId: string) => `masks/${buildId}/${diffId}.png`,
   heatmap: (buildId: string, diffId: string) => `heatmaps/${buildId}/${diffId}.png`,
@@ -108,6 +117,17 @@ export class S3Storage implements Storage {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: key }));
   }
 
+  async list(prefix: string): Promise<string[]> {
+    const out: string[] = [];
+    let token: string | undefined;
+    do {
+      const res = await this.client.send(new ListObjectsV2Command({ Bucket: this.options.bucket, Prefix: prefix, ContinuationToken: token }));
+      for (const o of res.Contents ?? []) if (o.Key) out.push(o.Key);
+      token = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  }
+
   presignPut(key: string, contentType: string, expiresInSec = 900): Promise<string> {
     return getSignedUrl(this.signer, new PutObjectCommand({ Bucket: this.options.bucket, Key: key, ContentType: contentType }), { expiresIn: expiresInSec });
   }
@@ -189,6 +209,14 @@ export class FsStorage implements LinkedStorage {
     await rm(this.path(key), { force: true });
   }
 
+  async list(prefix: string): Promise<string[]> {
+    const dir = prefix.endsWith('/') ? prefix : dirname(prefix) + '/';
+    const files = await readdir(this.path(dir), { recursive: true, withFileTypes: true }).catch(() => []);
+    return files.filter((f) => f.isFile())
+      .map((f) => join(f.parentPath, f.name).slice(this.root.length + 1).split(sep).join('/'))
+      .filter((k) => k.startsWith(prefix));
+  }
+
   async presignPut(key: string, _contentType: string, expiresInSec = 900): Promise<string> {
     return this.links.url('put', key, expiresInSec);
   }
@@ -214,6 +242,7 @@ export class ProxyStorage implements LinkedStorage {
   get(key: string): Promise<Buffer> { return this.inner.get(key); }
   put(key: string, body: Uint8Array, contentType: string): Promise<void> { return this.inner.put(key, body, contentType); }
   delete(key: string): Promise<void> { return this.inner.delete(key); }
+  list(prefix: string): Promise<string[]> { return this.inner.list(prefix); }
 
   async presignPut(key: string, _contentType: string, expiresInSec = 900): Promise<string> {
     return this.links.url('put', key, expiresInSec);

@@ -22,6 +22,7 @@ class MemoryStorage implements Storage {
   async get(key: string) { return Buffer.from(this.objects.get(key)!); }
   async put(key: string, body: Uint8Array) { this.objects.set(key, body); }
   async delete(key: string) { this.objects.delete(key); }
+  async list(prefix: string) { return [...this.objects.keys()].filter((k) => k.startsWith(prefix)); }
   async presignPut(): Promise<string> { throw new Error('the private store must never hand out links'); }
   async presignGet(): Promise<string> { throw new Error('the private store must never hand out links'); }
 }
@@ -96,7 +97,7 @@ describe.skipIf(!enabled)('proxy mode: the store stays private', () => {
 });
 
 describe('STORAGE_LINKS setting', () => {
-  const env = { DATABASE_URL: 'postgres://x', SESSION_SECRET: 's', AUTH: 'dev', STORAGE: 's3', S3_BUCKET: 'dejaview', AWS_REGION: 'us-east-1', S3_ENDPOINT: 'http://s3:8333', AWS_ACCESS_KEY_ID: 'k', AWS_SECRET_ACCESS_KEY: 'v', PUBLIC_URL: 'https://dejaview.example.com' };
+  const env = { DATABASE_URL: 'postgres://x', SESSION_SECRET: 'test-session-secret-0123456789abcdef', AUTH: 'dev', STORAGE: 's3', S3_BUCKET: 'dejaview', AWS_REGION: 'us-east-1', S3_ENDPOINT: 'http://s3:8333', AWS_ACCESS_KEY_ID: 'k', AWS_SECRET_ACCESS_KEY: 'v', PUBLIC_URL: 'https://dejaview.example.com' };
 
   it('proxy: links point at Dejaview, never at the store', async () => {
     const config = loadConfig({ ...env, STORAGE_LINKS: 'proxy' });

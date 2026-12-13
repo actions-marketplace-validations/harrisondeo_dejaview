@@ -104,6 +104,15 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
     return c.json({ error: 'Internal error' }, 500);
   });
 
+  // Other sites may not show Dejaview in a frame (so nobody can be tricked
+  // into clicking Approve), and browsers must trust the content type given.
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('x-frame-options', 'DENY');
+    c.header('content-security-policy', "frame-ancestors 'none'");
+    c.header('x-content-type-options', 'nosniff');
+  });
+
   app.get('/health', (c) => c.json({ ok: true }));
 
   // GitHub Actions trades its ID token for a short-lived upload token, so
@@ -144,9 +153,9 @@ export function createApp(svc: Services, options: AppOptions = {}): Hono<Env> {
   });
 
   ci.post('/builds/:id/missing', async (c) => {
-    await getBuild(svc.db, c.get('project').id, c.req.param('id'));
+    const b = await getBuild(svc.db, c.get('project').id, c.req.param('id'));
     const { hashes } = await body(c, missingBody);
-    return c.json({ uploads: await missingImages(svc, hashes) });
+    return c.json({ uploads: await missingImages(svc, b.id, hashes) });
   });
 
   ci.post('/builds/:id/snapshots', async (c) => {

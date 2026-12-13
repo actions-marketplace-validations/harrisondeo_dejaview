@@ -159,7 +159,7 @@ describe.skipIf(!enabled)('cleanup of old builds and screenshots', () => {
     const third = await mainBuild({ 'card--a': PURPLE }, 'c000003', ['c000002']);
     for (const b of [first, second, third]) await age(b.id, 60);
     // A CI run asks which images to upload: BLUE is stored, so it will not upload it again.
-    expect(await missingImages(svc, [sha256(png(BLUE))])).toEqual([]);
+    expect(await missingImages(svc, third.id, [sha256(png(BLUE))])).toEqual([]);
 
     const r = await cleanup(svc, { retentionDays: 30 });
 

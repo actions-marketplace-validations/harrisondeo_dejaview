@@ -6,7 +6,7 @@ import { FsStorage, S3Storage } from '../src/storage.ts';
 process.env.AWS_ACCESS_KEY_ID ??= 'test-key';
 process.env.AWS_SECRET_ACCESS_KEY ??= 'test-secret';
 
-const base = { DATABASE_URL: 'postgres://x', SESSION_SECRET: 's', AUTH: 'dev' };
+const base = { DATABASE_URL: 'postgres://x', SESSION_SECRET: 'test-session-secret-0123456789abcdef', AUTH: 'dev' };
 
 describe('loadConfig', () => {
   it('uses AWS S3 when S3_ENDPOINT is empty', async () => {
@@ -22,8 +22,16 @@ describe('loadConfig', () => {
     expect(config.createBucket).toBe(true);
   });
 
+  it('refuses a short or example SESSION_SECRET', () => {
+    expect(() => loadConfig({ ...base, STORAGE: 'fs', SESSION_SECRET: 'short' })).toThrow(/at least 32 characters/);
+    expect(() => loadConfig({ ...base, STORAGE: 'fs', SIGNING_SECRET: 'short' })).toThrow(/SIGNING_SECRET must be at least 32/);
+    const github = { ...base, STORAGE: 'fs', AUTH: 'github', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' };
+    expect(() => loadConfig({ ...github, SESSION_SECRET: 'replace-with-openssl-rand-hex-32' })).toThrow(/example value/);
+    expect(loadConfig({ ...github, SESSION_SECRET: 'a'.repeat(64) }).auth.kind).toBe('github');
+  });
+
   it('uses a local folder with STORAGE=fs', () => {
-    expect(loadConfig({ ...base, STORAGE: 'fs', SIGNING_SECRET: 'x' }).storage).toBeInstanceOf(FsStorage);
+    expect(loadConfig({ ...base, STORAGE: 'fs', SIGNING_SECRET: 'y'.repeat(32) }).storage).toBeInstanceOf(FsStorage);
   });
 
   it('keeps builds for 30 days unless RETENTION_DAYS says otherwise', () => {

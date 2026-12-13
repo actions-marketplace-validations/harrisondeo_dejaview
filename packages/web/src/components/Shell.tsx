@@ -39,7 +39,7 @@ function UserMenu({ me }: { me: Me }) {
     return () => window.removeEventListener('click', close);
   }, [open]);
   const signOut = async () => {
-    await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'x-dejaview': '1' } });
     location.href = '/';
   };
   const initials = (me.name ?? me.login).split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +15,7 @@ import { diff, image, project, usage } from '../src/db/schema.ts';
 import { InlineQueue } from '../src/queue.ts';
 import { FsStorage, keys } from '../src/storage.ts';
 import { fillMissingSizes, projectStats } from '../src/usage.ts';
-import { BLUE, DB_URL, GREEN, GREY, PURPLE, dbReachable, makeCapture, resetDatabase, type Colour } from './helpers.ts';
+import { BLUE, DB_URL, GREEN, GREY, PURPLE, dbReachable, makeCapture, png, resetDatabase, type Colour } from './helpers.ts';
 
 const enabled = await dbReachable();
 
@@ -111,6 +112,44 @@ describe.skipIf(!enabled)('API with Postgres and local storage', () => {
     expect(logs.some((l) => l.includes('Uploading 0 new images (2 already stored)'))).toBe(true);
     const images = await svc.db.select().from(image);
     expect(images).toHaveLength(2);
+  });
+
+  it('checks uploads against their hash, so nobody can replace a shared screenshot', async () => {
+    await send({ 'a--one': BLUE }, { commit: 'aaa0001' });
+    const call = (path: string, body: unknown) => fetch(`${apiUrl}/api/ci${path}`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    // A colour no other test uses, so the shared images do not have it yet.
+    const green = png([201, 17, 99]);
+    const greenHash = createHash('sha256').update(green).digest('hex');
+    const shot = { storyId: 'a--one', title: 'a', name: 'one', viewport: '1280x800', hash: greenHash, width: 120, height: 40 };
+    const newBuild = async (key: string) => ((await (await call('/builds', { buildKey: key, commitSha: 'bbb0001', branch: 'f', ancestors: ['aaa0001'] })).json()) as { build: { id: string } }).build.id;
+    const putTo = async (buildId: string, body: Uint8Array) => {
+      const { uploads } = await (await call(`/builds/${buildId}/missing`, { hashes: [greenHash] })).json() as { uploads: { url: string }[] };
+      expect(uploads).toHaveLength(1);
+      expect(uploads[0].url).toContain(`/uploads/${buildId}/`);
+      expect((await fetch(uploads[0].url, { method: 'PUT', body: new Uint8Array(body) })).status).toBe(200);
+      return uploads[0].url;
+    };
+
+    // Wrong content for the hash: refused, and nothing reaches the shared images.
+    const bad = await newBuild('bad');
+    await putTo(bad, png(PURPLE));
+    const refused = await call(`/builds/${bad}/snapshots`, { shard: 1, snapshots: [shot] });
+    expect(refused.status).toBe(400);
+    expect(await svc.storage.exists(keys.image(greenHash))).toBe(false);
+    expect(await svc.storage.list(keys.uploads(bad))).toEqual([]);
+
+    // The right content is stored. Using the same link again later only changes the build's own upload folder.
+    const good = await newBuild('good');
+    const url = await putTo(good, green);
+    expect((await call(`/builds/${good}/snapshots`, { shard: 1, snapshots: [shot] })).status).toBe(200);
+    expect((await fetch(url, { method: 'PUT', body: new Uint8Array(png(PURPLE)) })).status).toBe(200);
+    expect(Buffer.from(await svc.storage.get(keys.image(greenHash))).equals(green)).toBe(true);
+    // Finishing the build clears its upload folder.
+    expect((await call(`/builds/${good}/shards/1/complete`, {})).status).toBe(200);
+    await queue.idle();
+    expect(await svc.storage.list(keys.uploads(good))).toEqual([]);
   });
 
   it('approves, carries approvals to the next push, and to main after merge', async () => {

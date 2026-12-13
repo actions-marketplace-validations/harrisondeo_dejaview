@@ -43,7 +43,7 @@ export type SettingsAccess = 'read' | 'write' | 'admin';
  *                      "proxy": they use Dejaview's links, and S3 can stay private.
  *   FS_STORAGE_DIR                                for STORAGE=fs
  *   SIGNING_SECRET     optional key for Dejaview's own links (default: derived from SESSION_SECRET)
- *   SESSION_SECRET     encrypts stored GitHub tokens (any long random string)
+ *   SESSION_SECRET     encrypts stored GitHub tokens and signs upload tokens (at least 32 characters)
  *   AUTH               "github" (default) or "dev" (no sign-in check; local only)
  *   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET        for AUTH=github (the GitHub App's OAuth credentials)
  *   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY         optional: show a "Dejaview" check on pull requests.
@@ -57,10 +57,25 @@ export type SettingsAccess = 'read' | 'write' | 'admin';
  *                      can push to it) or "admin" (repository admins only)
  *   WEB_DIR            built review app, default packages/web/dist
  */
+/** Shortest SESSION_SECRET or SIGNING_SECRET the server accepts. */
+export const MIN_SECRET_LENGTH = 32;
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const required = (name: string): string => {
     const value = env[name];
     if (!value) throw new Error(`Missing setting ${name}. Set it in the environment or in .env`);
+    return value;
+  };
+  // SESSION_SECRET signs upload tokens and encrypts GitHub tokens: a short or
+  // example value would let others make their own upload tokens.
+  const secret = (name: string): string => {
+    const value = required(name);
+    if (value.length < MIN_SECRET_LENGTH) {
+      throw new Error(`${name} must be at least ${MIN_SECRET_LENGTH} characters. Make one with: openssl rand -hex 32`);
+    }
+    if (env.AUTH !== 'dev' && /change-me|replace-with/i.test(value)) {
+      throw new Error(`${name} is still the example value. Make one with: openssl rand -hex 32`);
+    }
     return value;
   };
   const port = Number(env.PORT ?? 3000);
@@ -68,8 +83,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const kind = env.STORAGE ?? 's3';
   // Key for Dejaview's own signed links. Derived from SESSION_SECRET unless set.
   // "snapwise" is the old name. Keep it: changing it would break links and sign-ins already handed out.
-  const signingSecret = () => env.SIGNING_SECRET
-    || createHash('sha256').update(`snapwise-links:${required('SESSION_SECRET')}`).digest('hex');
+  const signingSecret = () => (env.SIGNING_SECRET ? secret('SIGNING_SECRET')
+    : createHash('sha256').update(`snapwise-links:${secret('SESSION_SECRET')}`).digest('hex'));
   const links = env.STORAGE_LINKS ?? 'direct';
   if (links !== 'direct' && links !== 'proxy') throw new Error('STORAGE_LINKS must be "direct" or "proxy"');
   let storage: Storage;
@@ -86,7 +101,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     });
     storage = links === 'proxy' ? new ProxyStorage(s3, publicUrl, signingSecret()) : s3;
   }
-  const cipher = new TokenCipher(required('SESSION_SECRET'));
+  const cipher = new TokenCipher(secret('SESSION_SECRET'));
   const auth: AuthProvider = env.AUTH === 'dev'
     ? new DevAuth(env.DEV_USER ?? 'dev')
     : new GitHubAuth({ clientId: required('GITHUB_CLIENT_ID'), clientSecret: required('GITHUB_CLIENT_SECRET'), cipher });
@@ -102,5 +117,5 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const prComments = (env.PR_COMMENTS ?? 'true') !== 'false';
   const settingsAccess = (env.SETTINGS_ACCESS || 'write') as SettingsAccess;
   if (!['read', 'write', 'admin'].includes(settingsAccess)) throw new Error('SETTINGS_ACCESS must be "read", "write" or "admin"');
-  return { settingsAccess, databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: required('SESSION_SECRET') };
+  return { settingsAccess, databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: secret('SESSION_SECRET') };
 }

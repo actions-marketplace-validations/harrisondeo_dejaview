@@ -92,6 +92,21 @@ const reviewBody = z.object({
   message: 'Give exactly one of diffIds, all or folder',
 });
 
+/**
+ * A path on this server to go to after sign-in, or "/". Browsers read
+ * "/\evil.example" as "//evil.example", another site, so the URL parser decides.
+ */
+export function localPath(next: string | undefined): string {
+  if (!next?.startsWith('/')) return '/';
+  try {
+    const base = 'http://dejaview.invalid';
+    const url = new URL(next, base);
+    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : '/';
+  } catch {
+    return '/';
+  }
+}
+
 export function createReviewApi(svc: Services, options: ReviewApiOptions): { auth: Hono; api: Hono<Env> } {
   const { auth: provider, cipher } = options;
   const callbackUrl = `${options.publicUrl}/auth/callback`;
@@ -101,8 +116,7 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
   const auth = new Hono();
   auth.get('/login', (c) => {
     const state = randomBytes(16).toString('base64url');
-    const next = c.req.query('next');
-    setCookie(c, STATE_COOKIE, JSON.stringify({ state, next: next?.startsWith('/') && !next.startsWith('//') ? next : '/' }), { ...cookieBase, maxAge: 600 });
+    setCookie(c, STATE_COOKIE, JSON.stringify({ state, next: localPath(c.req.query('next')) }), { ...cookieBase, maxAge: 600 });
     return c.redirect(provider.loginUrl(state, callbackUrl));
   });
   auth.get('/callback', async (c) => {
@@ -116,6 +130,8 @@ export function createReviewApi(svc: Services, options: ReviewApiOptions): { aut
     return c.redirect(saved.next);
   });
   auth.post('/logout', async (c) => {
+    // Like the API's writes: another site cannot sign people out.
+    if (c.req.header('x-dejaview') !== '1' && c.req.header('x-snapwise') !== '1') throw new HttpError(403, 'Missing x-dejaview header');
     const id = getCookie(c, SESSION_COOKIE);
     if (id) await deleteSession(svc.db, id);
     deleteCookie(c, SESSION_COOKIE, { path: '/' });

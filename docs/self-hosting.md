@@ -48,7 +48,7 @@ The images are private, so Portainer must sign in to pull them.
 | --- | --- | --- | --- |
 | `PUBLIC_URL` | Required | Required | Address people use, for example `https://dejaview.example.com` |
 | `POSTGRES_PASSWORD` | Required | Required | Long random string |
-| `SESSION_SECRET` | Required | Required | Long random string |
+| `SESSION_SECRET` | Required | Required | At least 32 characters. Make one with `openssl rand -hex 32` |
 | `GITHUB_CLIENT_ID` | Required | Required | From your GitHub App |
 | `GITHUB_CLIENT_SECRET` | Required | Required | From your GitHub App |
 | `GITHUB_APP_ID` | Optional | Optional | From your GitHub App. Turns on the pull request check (see [step 6](#6-turn-on-the-pull-request-check)) |

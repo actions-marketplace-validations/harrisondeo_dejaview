@@ -331,7 +331,7 @@ repository root. `.env.example` has working values for your own computer.
 | `DATABASE_URL` | Yes | `postgres://dejaview:pw@db:5432/dejaview` | The database |
 | `PUBLIC_URL` | Yes | `https://dejaview.example.com` | The address people use. Used in sign-in links |
 | `PORT` | No | `3000` | The port the server listens on. Default `3000` |
-| `SESSION_SECRET` | Yes | A long random string | Encrypts stored GitHub tokens |
+| `SESSION_SECRET` | Yes | At least 32 characters: `openssl rand -hex 32` | Encrypts stored GitHub tokens and signs upload tokens |
 | `AUTH` | No | `github` | `github` (default) or `dev`. `dev` signs you in without GitHub. Use `dev` only on your own computer |
 | `GITHUB_CLIENT_ID` | With `AUTH=github` | `Iv1.abc123` | From the GitHub App |
 | `GITHUB_CLIENT_SECRET` | With `AUTH=github` | — | From the GitHub App |
@@ -346,7 +346,7 @@ repository root. `.env.example` has working values for your own computer.
 | `S3_PUBLIC_ENDPOINT` | No | `https://s3.example.com` | Only with `STORAGE_LINKS=direct`, when browsers and CI reach the store at a different address than the server does |
 | `S3_CREATE_BUCKET` | No | `true` | Create the bucket during `migrate`. For your own S3 store |
 | `FS_STORAGE_DIR` | With `STORAGE=fs` | `.dejaview/storage` | The folder for screenshots |
-| `SIGNING_SECRET` | No | A long random string | Signs Dejaview's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
+| `SIGNING_SECRET` | No | At least 32 characters | Signs Dejaview's own links (local folder and `proxy`). Default: made from `SESSION_SECRET` |
 | `RETENTION_DAYS` | No | `30` | Days to keep builds and their screenshots. Default `30`. `0` keeps everything. See [Old builds and screenshots](#old-builds-and-screenshots) |
 | `SETTINGS_ACCESS` | No | `admin` | Who can change a project's settings, such as [accessibility checks](#accessibility-checks) and [story errors](#story-errors): `read` (anyone who can see the repository), `write` (default: anyone who can push to it) or `admin` (repository admins only) |
 

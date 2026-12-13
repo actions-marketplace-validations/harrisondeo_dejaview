@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { compareImages, type A11yResult, type StoryError } from '@dejaview/core';
 import type { Db } from './db/client.ts';
@@ -143,10 +144,37 @@ export const IMAGE_LOCK = 0x5357_0001;
  * Hashes the server has never stored, each with a URL to upload it to. Marks
  * the stored ones as used now, so cleanup keeps them.
  */
-export async function missingImages(svc: Services, hashes: string[]): Promise<{ hash: string; url: string }[]> {
+/** Links to upload the screenshots the server does not have yet. They go to the build's own upload folder. */
+export async function missingImages(svc: Services, buildId: string, hashes: string[]): Promise<{ hash: string; url: string }[]> {
   const known = await touchImages(svc.db, hashes);
   const missing = [...new Set(hashes)].filter((h) => !known.has(h));
-  return Promise.all(missing.map(async (hash) => ({ hash, url: await svc.storage.presignPut(keys.image(hash), 'image/png') })));
+  return Promise.all(missing.map(async (hash) => ({ hash, url: await svc.storage.presignPut(keys.upload(buildId, hash), 'image/png') })));
+}
+
+const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+
+/**
+ * Move a build's uploaded screenshot to the shared images, if its content
+ * matches its hash. Returns false when it does not match; the upload is then
+ * deleted. A screenshot already in the shared images (from another upload of
+ * the same build, or one in progress) is checked the same way.
+ */
+async function storeUpload(storage: Storage, buildId: string, hash: string): Promise<boolean> {
+  const upload = keys.upload(buildId, hash);
+  if ((await storage.size(upload)) !== null) {
+    const data = await storage.get(upload);
+    if (sha256(data) !== hash) {
+      await storage.delete(upload);
+      return false;
+    }
+    await storage.put(keys.image(hash), data, 'image/png');
+    await storage.delete(upload);
+    return true;
+  }
+  if ((await storage.size(keys.image(hash))) === null) return true; // Not uploaded: the next step says so.
+  if (sha256(await storage.get(keys.image(hash))) === hash) return true;
+  await storage.delete(keys.image(hash));
+  return false;
 }
 
 /** Set "last used" on the stored images among `hashes`, and return which ones are stored. */
@@ -162,6 +190,21 @@ async function touchImages(db: Pick<Db, 'update'>, hashes: string[]): Promise<Se
 export async function addSnapshots(svc: Services, b: Build, shard: number, items: SnapshotInput[]): Promise<void> {
   if (b.status !== 'uploading') throw new HttpError(409, `Build is ${b.status}, not uploading`);
   if (shard < 1 || shard > b.shardTotal) throw new HttpError(400, `Shard ${shard} is outside 1..${b.shardTotal}`);
+
+  // Check new uploads against their hash and move them to the shared images.
+  // Images not registered yet are not used by any build, so cleanup leaves them alone.
+  const hashes = [...new Set(items.map((s) => s.hash))];
+  const registered = new Set<string>();
+  for (const part of chunks(hashes)) {
+    for (const r of await svc.db.select({ hash: image.hash }).from(image).where(inArray(image.hash, part))) registered.add(r.hash);
+  }
+  const wrong: string[] = [];
+  await mapLimit(hashes.filter((h) => !registered.has(h)), 8, async (hash) => {
+    if (!(await storeUpload(svc.storage, b.id, hash))) wrong.push(hash);
+  });
+  if (wrong.length) {
+    throw new HttpError(400, `${wrong.length} uploaded images do not match their hash. Run the upload again.`, { hashes: wrong });
+  }
 
   await svc.db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${IMAGE_LOCK})`);
@@ -202,6 +245,11 @@ export async function addSnapshots(svc: Services, b: Build, shard: number, items
   });
 }
 
+/** Delete what is left in a build's upload folder, such as files no snapshot used. */
+export async function deleteUploads(storage: Storage, buildId: string): Promise<void> {
+  await mapLimit(await storage.list(keys.uploads(buildId)), 16, (key) => storage.delete(key));
+}
+
 /** Mark a shard done. When the last shard is in, plan the diffs and queue the diff job. */
 export async function completeShard(svc: Services, proj: Project, buildId: string, shard: number): Promise<Build> {
   const ready = await svc.db.transaction(async (tx) => {
@@ -219,6 +267,7 @@ export async function completeShard(svc: Services, proj: Project, buildId: strin
     return allIn ? { ...b, shardsCompleted: done, status: 'diffing' as const } : null;
   });
   if (ready) {
+    await deleteUploads(svc.storage, ready.id).catch((err) => console.warn(`[builds] could not clear the upload folder of build ${ready.id}:`, err));
     try {
       await planDiffs(svc, proj, ready);
       await svc.onStatus?.(ready, await buildCounts(svc.db, ready));

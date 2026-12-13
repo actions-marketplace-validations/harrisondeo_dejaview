@@ -7,6 +7,7 @@ import { serve, type ServerType } from '@hono/node-server';
 import { sql } from 'drizzle-orm';
 import { upload } from '../../cli/src/upload.ts';
 import { createApp } from '../src/app.ts';
+import { localPath } from '../src/review-api.ts';
 import { createProject } from '../src/auth.ts';
 import { processBuildDiffs, type Services } from '../src/builds.ts';
 import { connect, runMigrations, type Database } from '../src/db/client.ts';
@@ -100,6 +101,25 @@ describe.skipIf(!enabled)('review API', () => {
     expect(me).toMatchObject({ login: 'alice', name: 'ALICE' });
   });
 
+  it('only goes back to pages on this server after sign-in', async () => {
+    expect(localPath('/projects/1?x=1#y')).toBe('/projects/1?x=1#y');
+    for (const bad of ['//evil.example', '/\\evil.example', '/\\/evil.example', 'https://evil.example', '/\t/evil.example', undefined, '']) {
+      expect(localPath(bad)).toBe('/');
+    }
+    const login = await fetch(`${base}/auth/login?next=${encodeURIComponent('/\\evil.example')}`, { redirect: 'manual' });
+    const state = decodeURIComponent(login.headers.getSetCookie().find((c) => c.startsWith('sw_oauth_state='))!.split(';')[0].split('=')[1]);
+    expect(JSON.parse(state).next).toBe('/');
+  });
+
+  it('may not be shown in a frame on other sites', async () => {
+    for (const path of ['/', '/api/me', '/health']) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.headers.get('x-frame-options')).toBe('DENY');
+      expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+  });
+
   it('refuses a callback whose state does not match', async () => {
     const res = await fetch(`${base}/auth/callback?code=alice&state=forged`, { redirect: 'manual' });
     expect(res.status).toBe(400);
@@ -187,7 +207,10 @@ describe.skipIf(!enabled)('review API', () => {
 
   it('signs out', async () => {
     const cookie = await signIn('alice');
-    const res = await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie } });
+    // Another site cannot sign people out: it cannot set the header.
+    expect((await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie } })).status).toBe(403);
+    expect((await api(cookie).get('/me')).status).toBe(200);
+    const res = await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie, 'x-dejaview': '1' } });
     expect(res.status).toBe(200);
     expect((await api(cookie).get('/me')).status).toBe(401);
   });

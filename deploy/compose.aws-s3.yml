@@ -8,7 +8,7 @@
 # Required:
 #   PUBLIC_URL             Address people use to open Dejaview, e.g. https://dejaview.example.com
 #   POSTGRES_PASSWORD      Long random string
-#   SESSION_SECRET         Long random string
+#   SESSION_SECRET         openssl rand -hex 32 (at least 32 characters)
 #   S3_BUCKET              Your bucket, e.g. my-dejaview-screenshots
 #   AWS_REGION             The bucket's region, e.g. eu-west-2
 #   AWS_ACCESS_KEY_ID      Access key with the permissions in the README

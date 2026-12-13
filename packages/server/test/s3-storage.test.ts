@@ -39,10 +39,11 @@ describe.skipIf(!endpoint)('S3Storage against a real S3 server', { timeout: 30_0
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(body);
   });
 
-  it('reads, writes and deletes directly', async () => {
+  it('reads, writes, lists and deletes directly', async () => {
     const other = `${key}.copy`;
     await storage.put(other, body, 'image/png');
     expect(new Uint8Array(await storage.get(other))).toEqual(body);
+    expect((await storage.list(key)).sort()).toEqual([key, other]);
     await storage.delete(other);
     await storage.delete(key);
     expect(await storage.exists(key)).toBe(false);

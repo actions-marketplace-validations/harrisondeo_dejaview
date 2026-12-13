@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
 import { build, diff, project } from './db/schema.ts';
-import { IMAGE_LOCK } from './builds.ts';
+import { deleteUploads, IMAGE_LOCK } from './builds.ts';
 import { keys, type Storage } from './storage.ts';
 
 export interface CleanupOptions {
@@ -59,6 +59,7 @@ async function deleteBuildFiles(svc: { db: Db; storage: Storage }, buildId: stri
   const diffs = await svc.db.select({ id: diff.id }).from(diff).where(and(eq(diff.buildId, buildId), eq(diff.kind, 'changed')));
   const objects = diffs.flatMap((d) => [keys.diff(buildId, d.id), keys.mask(buildId, d.id), keys.heatmap(buildId, d.id)]);
   await mapLimit(objects, DELETE_CONCURRENCY, (key) => svc.storage.delete(key));
+  await deleteUploads(svc.storage, buildId);
   return objects.length;
 }
 
@@ -102,6 +103,7 @@ export async function cleanup(svc: { db: Db; storage: Storage }, options: Cleanu
     result.diffImages += objects.length;
     if (options.dryRun) continue;
     await mapLimit(objects, DELETE_CONCURRENCY, (key) => storage.delete(key));
+    await deleteUploads(storage, b.id);
     await db.delete(build).where(eq(build.id, b.id));
   }
 
