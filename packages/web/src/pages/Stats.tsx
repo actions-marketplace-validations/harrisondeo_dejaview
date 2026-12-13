@@ -23,7 +23,7 @@ function periodLabel(iso: string, period: StatsPeriod, long = false): string {
   return fmt(long ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
 }
 
-const added = (u: Pick<UsagePoint, 'imageBytes' | 'diffBytes'>) => u.imageBytes + u.diffBytes;
+const added = (u: Pick<UsagePoint, 'imageBytes' | 'diffBytes' | 'storybookBytes'>) => u.imageBytes + u.diffBytes + u.storybookBytes;
 
 export function StatsPage() {
   const { id } = useParams();
@@ -54,8 +54,8 @@ export function StatsPage() {
                 <Tile label={`Snapshots, ${range}`} value={compactNumber(sum((u) => u.snapshots))} />
                 <Tile label={`Builds, ${range}`} value={compactNumber(sum((u) => u.builds))} />
                 <Tile label={`Storage added, ${range}`} value={formatBytes(sum(added))} />
-                <Tile label="Stored now" value={formatBytes(s.stored.imageBytes + s.stored.diffBytes)}
-                  note={`${compactNumber(s.stored.images)} screenshots, ${formatBytes(s.stored.diffBytes)} of diffs, from ${compactNumber(s.stored.builds)} builds kept${s.stored.unsized ? `. Still measuring ${compactNumber(s.stored.unsized)} older screenshots` : ''}`} />
+                <Tile label="Stored now" value={formatBytes(s.stored.imageBytes + s.stored.diffBytes + s.stored.storybookBytes)}
+                  note={`${compactNumber(s.stored.images)} screenshots, ${formatBytes(s.stored.diffBytes)} of diffs${s.stored.storybookFiles ? `, ${formatBytes(s.stored.storybookBytes)} of hosted Storybooks` : ''}, from ${compactNumber(s.stored.builds)} builds kept${s.stored.unsized ? `. Still measuring ${compactNumber(s.stored.unsized)} older screenshots` : ''}`} />
               </div>
 
               <section className="sw-section sw-chart-card">
@@ -67,7 +67,7 @@ export function StatsPage() {
 
               <section className="sw-section sw-chart-card">
                 <h2>Storage added</h2>
-                <p className="sw-muted">New screenshots plus diff images, per {s.period}. A screenshot seen before is stored once.</p>
+                <p className="sw-muted">New screenshots, diff images and hosted Storybook files, per {s.period}. A file seen before is stored once.</p>
                 <BarChart label={`Storage added per ${s.period}`} format={formatBytes}
                   bars={s.series.map((u) => ({ key: u.start, label: periodLabel(u.start, s.period), value: added(u) }))} />
               </section>
@@ -76,12 +76,12 @@ export function StatsPage() {
                 <summary>Show as a table</summary>
                 <div className="sw-table-wrap">
                   <table className="sw-table sw-num">
-                    <thead><tr><th>{s.period === 'day' ? 'Day' : s.period === 'week' ? 'Week' : 'Month'}</th><th>Builds</th><th>Snapshots</th><th>Screenshots stored</th><th>Diff images</th></tr></thead>
+                    <thead><tr><th>{s.period === 'day' ? 'Day' : s.period === 'week' ? 'Week' : 'Month'}</th><th>Builds</th><th>Snapshots</th><th>Screenshots stored</th><th>Diff images</th><th>Storybook files</th></tr></thead>
                     <tbody>
                       {[...s.series].reverse().map((u) => (
                         <tr key={u.start}>
                           <td>{periodLabel(u.start, s.period, true)}</td><td>{u.builds.toLocaleString()}</td><td>{u.snapshots.toLocaleString()}</td>
-                          <td>{formatBytes(u.imageBytes)}</td><td>{formatBytes(u.diffBytes)}</td>
+                          <td>{formatBytes(u.imageBytes)}</td><td>{formatBytes(u.diffBytes)}</td><td>{formatBytes(u.storybookBytes)}</td>
                         </tr>
                       ))}
                     </tbody>

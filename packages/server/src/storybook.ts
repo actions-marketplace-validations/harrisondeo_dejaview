@@ -8,6 +8,7 @@ import { build, buildStorybookFile, project, storybookFile, type Build } from '.
 import { HttpError } from './errors.ts';
 import { findSession, type AuthProvider } from './session.ts';
 import { keys, type Storage } from './storage.ts';
+import { recordUsage } from './usage.ts';
 
 /**
  * Hosted Storybooks: the CLI can upload the Storybook build it captured, and
@@ -149,6 +150,7 @@ export async function saveStorybook(svc: Services, b: Build, files: StorybookFil
       await tx.insert(buildStorybookFile).values(part.map((f) => ({ buildId: b.id, path: f.path, hash: f.hash }))).onConflictDoNothing();
     }
     await tx.update(build).set({ storybookHostedAt: new Date() }).where(eq(build.id, b.id));
+    await recordUsage(tx, b, { storybookBytes: newBytes });
   });
   return { files: files.length, newBytes };
 }

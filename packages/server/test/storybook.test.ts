@@ -17,6 +17,7 @@ import { InlineQueue } from '../src/queue.ts';
 import { TokenCipher, type AuthProvider, type GitHubUser, type Permission } from '../src/session.ts';
 import { FsStorage, keys } from '../src/storage.ts';
 import { StorybookGrants, storybookPath } from '../src/storybook.ts';
+import { projectStats } from '../src/usage.ts';
 import { BLUE, DB_URL, dbReachable, makeCapture, resetDatabase } from './helpers.ts';
 
 class FakeAuth implements AuthProvider {
@@ -151,6 +152,20 @@ describe.skipIf(!enabled)('hosted Storybook', () => {
     const sb2 = await makeStorybook(join(work, 'sb2'), { 'assets/vendor.js': 'vendor v1', 'assets/app.js': 'app v2' });
     const second = await send(sb2);
     expect(second.lines).toContain('Uploading Storybook: 1 new files (5 already stored)');
+  });
+
+  it('counts Storybook storage in the project stats, each file once', async () => {
+    const files = { 'assets/vendor.js': 'v'.repeat(1000), 'assets/app.js': 'app one' };
+    const first = await send(await makeStorybook(join(work, 'sb-stats1'), files));
+    await send(await makeStorybook(join(work, 'sb-stats2'), { ...files, 'assets/app.js': 'app two' }));
+    const rows = await svc.db.select().from(storybookFile);
+    const total = rows.reduce((a, r) => a + r.bytes, 0);
+    expect(rows).toHaveLength(7);
+    const [b] = await svc.db.select().from(build).where(eq(build.id, first.result.id));
+    const stats = await projectStats(svc.db, b.projectId, 'day');
+    expect(stats.series.at(-1)!.storybookBytes).toBe(total);
+    expect(stats.branches[0].storybookBytes).toBe(total);
+    expect(stats.stored).toMatchObject({ storybookFiles: 7, storybookBytes: total });
   });
 
   it('is uploaded by the first shard only', async () => {

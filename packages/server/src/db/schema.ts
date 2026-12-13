@@ -212,6 +212,8 @@ export const usage = pgTable('usage', {
   imageBytes: bigint('image_bytes', { mode: 'number' }).notNull().default(0),
   /** Diff, mask and heatmap images. */
   diffBytes: bigint('diff_bytes', { mode: 'number' }).notNull().default(0),
+  /** Hosted Storybook files stored for the first time. */
+  storybookBytes: bigint('storybook_bytes', { mode: 'number' }).notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.projectId, t.day, t.branch] })]);
 
 export type Project = typeof project.$inferSelect;

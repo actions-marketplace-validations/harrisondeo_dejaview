@@ -494,7 +494,7 @@ Who can change what is in [Permissions](#permissions).
 Open a project and choose the **Stats** tab. It shows, for the last 30 days, 12 weeks or 12 months:
 
 - **Snapshots** and **builds** per day, week or month.
-- **Storage added**: new screenshots plus diff images. A screenshot seen before is stored once, so it counts once.
+- **Storage added**: new screenshots, diff images and [hosted Storybook](#hosted-storybook) files. A file seen before is stored once, so it counts once.
 - **Branches**: builds, snapshots and storage for each branch.
 - **Stored now**: what the project keeps in storage today.
 

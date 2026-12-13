@@ -1,5 +1,5 @@
 {
-  "id": "b2595622-cb17-4d5e-8024-08aec721fcb6",
+  "id": "14621166-e0bb-4cfb-ac94-f36d8a8753d4",
   "prevId": "0e8c6c4c-3651-4bc7-b8ab-13fb2921ebaf",
   "version": "7",
   "dialect": "postgresql",
@@ -1332,6 +1332,13 @@
         },
         "diff_bytes": {
           "name": "diff_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "storybook_bytes": {
+          "name": "storybook_bytes",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true,
