@@ -67,6 +67,18 @@ JavaScript, not the source code. Minified code is hard to read, but not secret.
 After you change the code, run step 2 again. Then update Dejaview on your
 server. See [Update Dejaview](self-hosting.md#update-dejaview).
 
+## Publish automatically with GitHub Actions
+
+The workflow `.github/workflows/publish-images.yml` runs the same script on
+every push to `main`, and when you start it by hand under
+**Actions → Publish images → Run workflow**. Changes to only `site/` or the
+docs do not start it. It signs in with the built-in `GITHUB_TOKEN`, so you add
+no secrets.
+
+If you pushed the packages from your laptop before, give this repository
+write access to each one first: **Package → Package settings → Manage Actions
+access → Add repository → dejaview → Write**.
+
 ## Options
 
 | Setting | Default | What it does |
