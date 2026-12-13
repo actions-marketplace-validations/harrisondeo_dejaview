@@ -104,7 +104,7 @@ up on the server, the pull request also gets a
 | `fail-on-changes` | `true` | On pull requests, fail while changes wait for review. `false` only reports them |
 | `shard` | empty | This job's part of a big Storybook, for example `1/4`. See [Split a big Storybook](#split-a-big-storybook) |
 | `capture-args` | empty | More options for `dejaview capture`, separated by spaces, without quotes. For example `--exclude *--loading --timeout 60000`. Add `--no-a11y` to skip the accessibility check, or `--no-errors` to skip the story error check |
-| `base-branch` | the repository's default branch | The branch that holds the baseline |
+| `base-branch` | the pull request's base branch, or else the repository's default branch | The branch that holds the baseline. A stacked pull request compares with the approved build of the pull request below it, or with the default branch when that is not approved yet |
 | `cli-image` | `ghcr.io/harrisondeo/dejaview-cli:latest` | The CLI image. Pin a version with a `sha-…` tag |
 | `registry-token` | `github.token` | Token to pull the CLI image from ghcr.io |
 
