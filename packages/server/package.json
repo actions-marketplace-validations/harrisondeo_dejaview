@@ -18,12 +18,14 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/rds-signer": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1189.0",
-    "@hono/node-server": "^2.1.11",
     "@dejaview/core": "0.1.0",
+    "@hono/node-server": "^2.1.11",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.1",
     "pg-boss": "^12.41.0",
+    "pg-connection-string": "^2.14.1",
     "postgres": "^4.3.0",
     "zod": "^4.6.7"
   }

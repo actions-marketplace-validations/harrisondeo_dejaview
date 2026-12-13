@@ -1,4 +1,6 @@
-import { PgBoss } from 'pg-boss';
+import { PgBoss, type ConstructorOptions } from 'pg-boss';
+import { parse } from 'pg-connection-string';
+import type { PasswordFn } from './db/iam.ts';
 import type { Queue } from './builds.ts';
 
 const DIFF_QUEUE = 'diff-build';
@@ -6,8 +8,13 @@ const DIFF_QUEUE = 'diff-build';
 /** The production queue: jobs live in Postgres, so no Redis is needed. */
 export class PgBossQueue implements Queue {
   private readonly boss: PgBoss;
-  constructor(databaseUrl: string) {
-    this.boss = new PgBoss(databaseUrl);
+  constructor(databaseUrl: string, password?: PasswordFn) {
+    // pg lets a password in the URL win over the password option, so with IAM
+    // pass the URL's parts instead of the URL.
+    const options = password
+      ? { ...parse(databaseUrl), password } as ConstructorOptions
+      : { connectionString: databaseUrl };
+    this.boss = new PgBoss(options);
     this.boss.on('error', (err) => console.error('[queue]', err));
   }
 

@@ -1,10 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { DevAuth, GitHubAuth, TokenCipher, type AuthProvider } from './session.ts';
 import { createHash } from 'node:crypto';
+import { iamPassword, type PasswordFn } from './db/iam.ts';
 import { FsStorage, ProxyStorage, S3Storage, type Storage } from './storage.ts';
 
 export interface Config {
   databaseUrl: string;
+  /** Set with DATABASE_IAM_AUTH=true: makes an RDS IAM login token for each new connection. */
+  databasePassword?: PasswordFn;
   port: number;
   publicUrl: string;
   storage: Storage;
@@ -33,6 +36,8 @@ export type SettingsAccess = 'read' | 'write' | 'admin';
 /**
  * Environment:
  *   DATABASE_URL       postgres://user:pass@host:5432/db
+ *   DATABASE_IAM_AUTH  "true" to sign in to Amazon RDS with IAM instead of a password.
+ *                      DATABASE_URL then has no password, and needs sslmode=verify-full and sslrootcert.
  *   PORT               default 3000
  *   PUBLIC_URL         default http://localhost:PORT
  *   STORAGE            "s3" (default) or "fs"
@@ -117,5 +122,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const prComments = (env.PR_COMMENTS ?? 'true') !== 'false';
   const settingsAccess = (env.SETTINGS_ACCESS || 'write') as SettingsAccess;
   if (!['read', 'write', 'admin'].includes(settingsAccess)) throw new Error('SETTINGS_ACCESS must be "read", "write" or "admin"');
-  return { settingsAccess, databaseUrl: required('DATABASE_URL'), port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: secret('SESSION_SECRET') };
+  const databaseUrl = required('DATABASE_URL');
+  const databasePassword = env.DATABASE_IAM_AUTH === 'true' ? iamPassword(databaseUrl, env.AWS_REGION) : undefined;
+  return { settingsAccess, databaseUrl, databasePassword, port, publicUrl, storage, bucketStorage: s3Inner, createBucket, auth, cipher, webDir, githubApp, prComments, retentionDays, ciSecret: secret('SESSION_SECRET') };
 }

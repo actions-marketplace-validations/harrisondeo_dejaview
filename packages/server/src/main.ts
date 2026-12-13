@@ -56,7 +56,7 @@ async function main(): Promise<void> {
   const config = loadConfig();
 
   if (command === 'migrate') {
-    await runMigrations(config.databaseUrl);
+    await runMigrations(config.databaseUrl, config.databasePassword);
     console.log('Migrations applied');
     if (config.createBucket && config.bucketStorage instanceof S3Storage) {
       console.log(`S3 bucket ${await config.bucketStorage.ensureBucket()}`);
@@ -64,7 +64,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const { db, close } = connect(config.databaseUrl);
+  const { db, close } = connect(config.databaseUrl, 10, config.databasePassword);
 
   if (command === 'list-projects') {
     const rows = await db.select().from(project).orderBy(project.name);
@@ -99,7 +99,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'api' || command === 'worker') {
-    const queue = new PgBossQueue(config.databaseUrl);
+    const queue = new PgBossQueue(config.databaseUrl, config.databasePassword);
     await queue.start();
     const checks = githubApp(db, config);
     const svc: Services = { db, storage: config.storage, queue, onStatus: statusListener(checks) };
@@ -119,7 +119,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'dev') {
-    await runMigrations(config.databaseUrl);
+    await runMigrations(config.databaseUrl, config.databasePassword);
     const checks = githubApp(db, config);
     const svc: Services = { db, storage: config.storage, queue: { enqueueDiff: async () => undefined }, onStatus: statusListener(checks) };
     const queue = new InlineQueue((buildId) => processBuildDiffs(svc, buildId));

@@ -332,6 +332,7 @@ repository root. `.env.example` has working values for your own computer.
 | Setting | Required | Example | What it does |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Yes | `postgres://dejaview:pw@db:5432/dejaview` | The database |
+| `DATABASE_IAM_AUTH` | No | `true` | Sign in to Amazon RDS with IAM instead of a password. See [Sign in to RDS with IAM](docs/kubernetes.md#sign-in-to-rds-with-iam) |
 | `PUBLIC_URL` | Yes | `https://dejaview.example.com` | The address people use. Used in sign-in links |
 | `PORT` | No | `3000` | The port the server listens on. Default `3000` |
 | `SESSION_SECRET` | Yes | At least 32 characters: `openssl rand -hex 32` | Encrypts stored GitHub tokens and signs upload tokens |

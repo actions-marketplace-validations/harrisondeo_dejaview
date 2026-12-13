@@ -122,6 +122,28 @@ kubectl -n dejaview create secret generic dejaview \
 Keep `SESSION_SECRET` the same from then on: it encrypts the stored GitHub
 sign-ins.
 
+#### Sign in to RDS with IAM
+
+To use IAM instead of a database password:
+
+1. Turn on IAM database authentication for the RDS instance.
+2. Let the database user sign in with IAM:
+   ```sql
+   GRANT rds_iam TO dejaview;
+   ```
+3. Give the pod's role `rds-db:connect` on
+   `arn:aws:rds-db:<region>:<account>:dbuser:<DbiResourceId>/dejaview`.
+4. Leave the password out of `DATABASE_URL`, and set two more settings:
+   ```
+   DATABASE_URL=postgres://dejaview@<host>:5432/dejaview?sslmode=verify-full&sslrootcert=/app/certs/aws-rds-global-bundle.pem
+   DATABASE_IAM_AUTH=true
+   AWS_REGION=<region>
+   ```
+
+Dejaview makes a new 15-minute login token for each database connection.
+It will not start if `DATABASE_URL` has a password or does not check the
+certificate.
+
 ### 5. Change the settings
 
 Copy [`deploy/kubernetes`](../deploy/kubernetes) into your infrastructure
