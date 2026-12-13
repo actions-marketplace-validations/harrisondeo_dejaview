@@ -167,6 +167,9 @@ own tables, and a schema called `pgboss` for its job queue.
    For **GitHub App name**, use something like `Dejaview your-org`: the name must be unique on
    GitHub, so plain "Dejaview" is taken. The name shows on the sign-in screen and on the pull
    request comment. The check is always called **Dejaview**, whatever the app's name.
+   After you create the app, you can upload a logo under **Display information**:
+   [docs/images/logo/github-app-orange.png](docs/images/logo/github-app-orange.png)
+   (also in `dark` and `light`).
 2. Set **Callback URL** to `https://<your Dejaview address>/auth/callback`.
    Set **Setup URL** to `https://<your Dejaview address>/projects/new`, and tick
    **Redirect on update**, so GitHub sends people back to Dejaview after they install the app.
