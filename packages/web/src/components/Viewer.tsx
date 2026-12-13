@@ -37,9 +37,21 @@ function Frame({ d, scale, children }: { d: Diff; scale: number; children: React
   );
 }
 
-const Img = ({ src, d, scale, style }: { src: string; d: Diff; scale: number; style?: React.CSSProperties }) => (
-  <img className="sw-layer" src={src} width={Math.round(d.width * scale)} height={Math.round(d.height * scale)} alt="" style={style} draggable={false} />
-);
+/**
+ * One screenshot, drawn at its own size. The baseline and the new image can
+ * differ in size (a page that grew taller); the frame is the larger of the
+ * two, and each image sits at its top left without being stretched to fill it.
+ */
+function Img({ src, d, scale, style }: { src: string; d: Diff; scale: number; style?: React.CSSProperties }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  // Until the image loads, assume it fills the width and keep its own aspect ratio.
+  const width = Math.round((size?.width ?? d.width) * scale);
+  const height = size ? Math.round(size.height * scale) : undefined;
+  return (
+    <img className="sw-layer" src={src} width={width} height={height} alt="" style={style} draggable={false}
+      onLoad={(e) => setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} />
+  );
+}
 
 export function ViewerToolbar({ d, view, onChange }: { d: Diff; view: ViewSettings; onChange(v: Partial<ViewSettings>): void }) {
   const both = !!(d.urls.base && d.urls.head);
