@@ -164,7 +164,13 @@ function scaleFor(e, columns) {
   const avail = $('#stage').clientWidth - 48 - (columns - 1) * 24;
   return Math.min(1, avail / columns / e.width);
 }
-const img = (src, w, h, extra = {}) => el('img', { src, width: String(Math.round(w)), height: String(Math.round(h)), alt: '', ...extra });
+// Each image is drawn at its own size, scaled by s: the baseline and the new image can differ in
+// size, and stretching both to the frame (the larger of the two) would distort the smaller one.
+const img = (src, s, extra = {}) => {
+  const image = el('img', { src, alt: '', ...extra });
+  image.onload = () => { image.width = Math.round(image.naturalWidth * s); image.height = Math.round(image.naturalHeight * s); };
+  return image;
+};
 const frame = (e, s, ...layers) => el('div', { class: 'sw-frame' + (s > 1 ? ' pixelated' : ''), style: { width: e.width * s + 'px', height: e.height * s + 'px' } }, ...layers);
 const shot = (label, ...kids) => el('div', { class: 'sw-shot' }, el('div', { class: 'label' }, label), ...kids);
 
@@ -173,29 +179,29 @@ function renderStage(e) {
   stage.replaceChildren();
   if (!e.base || !e.head) {
     const s = scaleFor(e, 1);
-    stage.append(shot(e.kind === 'new' ? 'New story · no baseline yet' : 'Removed story · baseline only', frame(e, s, img(e.head || e.base, e.width * s, e.height * s))));
+    stage.append(shot(e.kind === 'new' ? 'New story · no baseline yet' : 'Removed story · baseline only', frame(e, s, img(e.head || e.base, s))));
     return;
   }
   if (state.mode === 'side') {
     const s = scaleFor(e, 2);
     stage.append(el('div', { class: 'sw-pair' },
-      shot('Baseline', frame(e, s, img(e.base, e.width * s, e.height * s, { class: 'sw-layer' }))),
-      shot('New', frame(e, s, img(e.head, e.width * s, e.height * s, { class: 'sw-layer' })))));
+      shot('Baseline', frame(e, s, img(e.base, s, { class: 'sw-layer' }))),
+      shot('New', frame(e, s, img(e.head, s, { class: 'sw-layer' })))));
     return;
   }
   const s = scaleFor(e, 1);
-  const w = e.width * s, h = e.height * s;
+  const w = e.width * s;
   if (state.mode === 'slider') {
-    const head = img(e.head, w, h, { class: 'sw-layer', style: { clipPath: 'inset(0 0 0 ' + state.slider + '%)' } });
+    const head = img(e.head, s, { class: 'sw-layer', style: { clipPath: 'inset(0 0 0 ' + state.slider + '%)' } });
     const handle = el('div', { class: 'sw-handle', style: { left: state.slider + '%' } });
     const range = el('input', { class: 'sw-range sw-slider-range', type: 'range', min: '0', max: '100', value: String(state.slider), style: { width: w + 'px' },
       'aria-label': 'Wipe between baseline and new',
       oninput: (ev) => { state.slider = +ev.target.value; head.style.clipPath = 'inset(0 0 0 ' + state.slider + '%)'; handle.style.left = state.slider + '%'; } });
-    stage.append(shot(el('span', {}, 'Baseline', el('span', { class: 'sw-muted' }, '  ◂ drag ▸  '), 'New'), range, frame(e, s, img(e.base, w, h, { class: 'sw-layer' }), head, handle)));
+    stage.append(shot(el('span', {}, 'Baseline', el('span', { class: 'sw-muted' }, '  ◂ drag ▸  '), 'New'), range, frame(e, s, img(e.base, s, { class: 'sw-layer' }), head, handle)));
     return;
   }
-  const layers = [img(e.head, w, h, { class: 'sw-layer' })];
-  if (e.mask) layers.push(img(e.mask, w, h, { class: 'sw-layer', id: 'mask', style: { opacity: String(state.opacity / 100) } }));
+  const layers = [img(e.head, s, { class: 'sw-layer' })];
+  if (e.mask) layers.push(img(e.mask, s, { class: 'sw-layer', id: 'mask', style: { opacity: String(state.opacity / 100) } }));
   if (state.boxes) {
     for (const r of e.regions) {
       layers.push(el('div', { class: 'sw-region', title: 'Changed area ' + r.width + '×' + r.height,
