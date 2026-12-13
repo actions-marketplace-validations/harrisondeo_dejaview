@@ -6,3 +6,4 @@
 .env
 deploy/.env
 .snapwise
+site
