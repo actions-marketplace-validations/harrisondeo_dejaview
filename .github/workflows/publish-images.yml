@@ -1,0 +1,42 @@
+# Builds the Dejaview images and publishes them to ghcr.io with
+# scripts/publish-images.sh, the same script you run on your laptop.
+# Each image gets the tags "latest" and "sha-<commit>".
+name: Publish images
+
+on:
+  push:
+    branches: [main]
+    # The homepage and docs are not in the images.
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+# Never push two builds at once, so "latest" is always the newest commit.
+concurrency:
+  group: publish-images
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: self-hosted
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # Lets the runner build the ARM images.
+      - uses: docker/setup-qemu-action@v3
+
+      - name: Sign in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        env:
+          ENGINE: docker
+          GHCR_OWNER: ${{ github.repository_owner }}
+        run: scripts/publish-images.sh
