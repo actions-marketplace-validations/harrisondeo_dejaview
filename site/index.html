@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dejaview: visual regression testing for Storybook, on your own server</title>
+  <meta name="description" content="Dejaview screenshots every Storybook story, compares it with the approved version, and lets your team approve or reject each change. Self-hosted, with no limit on screenshots.">
+  <meta property="og:title" content="Dejaview: visual regression testing for Storybook">
+  <meta property="og:description" content="Screenshot every story, see what changed, approve it in one click. Self-hosted, with no limit on screenshots.">
+  <meta property="og:image" content="images/review-side-by-side.webp">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#ff6a2b">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="Dejaview home">
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#FF6A2B"/><g transform="translate(12 12) scale(0.74) translate(-12 -12)"><circle cx="8.6" cy="12" r="6.6" fill="none" stroke="#FFD2BC" stroke-width="2"/><circle cx="15.4" cy="12" r="6.6" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 6.34A6.6 6.6 0 0 1 12 17.66A6.6 6.6 0 0 1 12 6.34ZM10.3 12a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0Z" fill="#fff" fill-rule="evenodd"/></g></svg>
+        Dejaview
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#self-host">Self-host</a>
+        <a class="btn btn-small" href="https://app.dejaview.harrisondeo.com">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <p class="eyebrow">Visual regression testing for Storybook</p>
+        <h1>See every visual change<br>before it ships.</h1>
+        <p class="lead">Dejaview takes a screenshot of every story, compares it with the approved version, and shows your team exactly what changed. Approve or reject each change in the review app. You run it yourself, so there is no limit on screenshots.</p>
+        <div class="ctas">
+          <a class="btn" href="https://app.dejaview.harrisondeo.com">Open Dejaview</a>
+          <a class="btn btn-ghost" href="#self-host">Run it yourself</a>
+        </div>
+        <figure class="shot hero-shot">
+          <img src="images/review-side-by-side.webp" width="1600" height="965" alt="The Dejaview review app: the baseline and the new screenshot side by side, with the list of changes on the left">
+        </figure>
+      </div>
+    </section>
+
+    <section id="how" class="section">
+      <div class="wrap">
+        <h2>How it works</h2>
+        <p class="section-lead">Add one step to CI. Dejaview does the rest.</p>
+        <ol class="steps">
+          <li><span class="num">1</span><h3>Build Storybook</h3><p>Your CI builds Storybook as it already does. Storybook 7 or newer works out of the box.</p></li>
+          <li><span class="num">2</span><h3>Capture</h3><p>Dejaview opens each story in Chromium and takes a stable screenshot, at every screen size you choose.</p></li>
+          <li><span class="num">3</span><h3>Compare</h3><p>The server finds the last approved build and compares each screenshot with it, pixel by pixel.</p></li>
+          <li><span class="num">4</span><h3>Review</h3><p>Your team approves or rejects each change. The check on the pull request turns green when everything is approved.</p></li>
+        </ol>
+        <pre class="code" aria-label="GitHub Actions example"><code><span class="c"># .github/workflows/storybook.yml</span>
+- <span class="k">uses</span>: harrisondeo/dejaview@main
+  <span class="k">with</span>:
+    <span class="k">api-url</span>: ${{ vars.DEJAVIEW_API_URL }}
+    <span class="k">viewports</span>: 375x667,1280x800</code></pre>
+        <p class="note">No secrets needed on GitHub Actions: GitHub proves to Dejaview which repository the job runs in.</p>
+      </div>
+    </section>
+
+    <section id="features" class="section alt">
+      <div class="wrap">
+        <h2>Built for reviewing, not just diffing</h2>
+        <div class="split">
+          <div>
+            <h3>Three ways to see a change</h3>
+            <p>Side by side, a slider, or a red highlight around every changed pixel. Turn on the heatmap to see where a screenshot changed the most.</p>
+            <ul class="ticks">
+              <li>Keyboard-first: <kbd>A</kbd> approve, <kbd>R</kbd> reject, <kbd>J</kbd> <kbd>K</kbd> next and previous</li>
+              <li>Approve a whole folder, or every change, in one click</li>
+              <li>Changes grouped by Storybook folder, with search and filters</li>
+            </ul>
+          </div>
+          <figure class="shot"><img src="images/review-highlight.webp" width="1600" height="965" loading="lazy" alt="The Highlight view: changed pixels in red, with an outline around each change"></figure>
+        </div>
+
+        <div class="grid">
+          <article class="card">
+            <h3>Approvals that stick</h3>
+            <p>Approve a change once, not on every push. Approvals carry over to later builds of the same pull request, and to <code>main</code> after the merge.</p>
+          </article>
+          <article class="card">
+            <h3>Blocks merging until reviewed</h3>
+            <p>A <strong>Dejaview</strong> check on every pull request, plus one short comment listing the changed stories with links straight to each one.</p>
+          </article>
+          <article class="card">
+            <h3>Stable screenshots</h3>
+            <p>Animations stopped, clock frozen, fonts and requests awaited, scrollbars hidden. Dejaview retakes each screenshot until two in a row match.</p>
+          </article>
+          <article class="card">
+            <h3>Smart cropping</h3>
+            <p>Component stories are cropped to the component. Page stories get full-length screenshots. Tags let you choose per story.</p>
+          </article>
+          <article class="card">
+            <h3>Access from GitHub</h3>
+            <p>Sign in with GitHub. Read access lets you view builds, write access lets you approve. No separate user list to manage.</p>
+          </article>
+          <article class="card">
+            <h3>Fast in CI</h3>
+            <p>Split capture across shards, and upload only screenshots the server has not seen before.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap split reverse">
+        <div>
+          <p class="eyebrow">More than pixels</p>
+          <h2>Accessibility and story errors, in the same review</h2>
+          <p>After each screenshot, Dejaview checks the story with axe-core, the same checker as Storybook's accessibility add-on. It also records uncaught errors, console errors and failed requests while the story loads.</p>
+          <ul class="ticks">
+            <li>Only <strong>new</strong> problems count: ones the baseline did not have</li>
+            <li>The failing element is outlined on the screenshot, with how to fix it</li>
+            <li>Choose Off, Warn or Fail for each project</li>
+          </ul>
+        </div>
+        <figure class="shot"><img src="images/accessibility.webp" width="1600" height="965" loading="lazy" alt="The Accessibility tab: the problem element outlined on the screenshot, with the rule and how to fix it"></figure>
+      </div>
+    </section>
+
+    <section id="self-host" class="section alt">
+      <div class="wrap">
+        <h2>Your server, your screenshots</h2>
+        <p class="section-lead">Dejaview is self-hosted. Your screenshots never leave your infrastructure, and you never pay per snapshot.</p>
+        <div class="grid three">
+          <article class="card">
+            <h3>Docker or Kubernetes</h3>
+            <p>Ready-made Docker images and Compose files (they work with Portainer), or run it as one pod on Kubernetes.</p>
+          </article>
+          <article class="card">
+            <h3>Any S3 store</h3>
+            <p>Use AWS S3, or keep everything in-house with SeaweedFS in the same stack. Screenshots are only ever served through signed links.</p>
+          </article>
+          <article class="card">
+            <h3>Cleans up after itself</h3>
+            <p>Old builds and unused screenshots are removed once a day. Keeps 30 days by default, and a screenshot seen before is stored once.</p>
+          </article>
+        </div>
+        <figure class="shot wide"><img src="images/builds.webp" width="1600" height="518" loading="lazy" alt="A project's builds, newest first, with status, branch, commit and result"></figure>
+      </div>
+    </section>
+
+    <section class="section cta-band">
+      <div class="wrap">
+        <h2>Stop finding visual bugs in production.</h2>
+        <p>Catch them in the pull request instead.</p>
+        <div class="ctas center">
+          <a class="btn" href="https://app.dejaview.harrisondeo.com">Open Dejaview</a>
+          <a class="btn btn-ghost" href="https://github.com/harrisondeo/dejaview">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span>Dejaview, made by <a href="https://harrisondeo.com">Harrison</a></span>
+      <span><a href="https://github.com/harrisondeo/dejaview">GitHub</a> · <a href="https://app.dejaview.harrisondeo.com">Sign in</a></span>
+    </div>
+  </footer>
+</body>
+</html>
