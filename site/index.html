@@ -47,8 +47,8 @@
 
     <section id="how" class="section">
       <div class="wrap">
-        <h2>How it works</h2>
-        <p class="section-lead">Add one step to CI. Dejaview does the rest.</p>
+        <h2 class="center">How it works</h2>
+        <p class="section-lead center">Add one step to CI. Dejaview does the rest.</p>
         <ol class="steps">
           <li><span class="num">1</span><h3>Build Storybook</h3><p>Your CI builds Storybook as it already does. Storybook 7 or newer works out of the box.</p></li>
           <li><span class="num">2</span><h3>Capture</h3><p>Dejaview opens each story in Chromium and takes a stable screenshot, at every screen size you choose.</p></li>
@@ -60,13 +60,13 @@
   <span class="k">with</span>:
     <span class="k">api-url</span>: ${{ vars.DEJAVIEW_API_URL }}
     <span class="k">viewports</span>: 375x667,1280x800</code></pre>
-        <p class="note">No secrets needed on GitHub Actions: GitHub proves to Dejaview which repository the job runs in.</p>
+        <p class="note center">No secrets needed on GitHub Actions: GitHub proves to Dejaview which repository the job runs in.</p>
       </div>
     </section>
 
     <section id="features" class="section alt">
       <div class="wrap">
-        <h2>Built for reviewing, not just diffing</h2>
+        <h2 class="center">Built for reviewing, not just diffing</h2>
         <div class="split">
           <div>
             <h3>Three ways to see a change</h3>
@@ -80,7 +80,7 @@
           <figure class="shot"><img src="images/review-highlight.webp" width="1600" height="965" loading="lazy" alt="The Highlight view: changed pixels in red, with an outline around each change"></figure>
         </div>
 
-        <div class="grid">
+        <div class="grid six">
           <article class="card">
             <h3>Approvals that stick</h3>
             <p>Approve a change once, not on every push. Approvals carry over to later builds of the same pull request, and to <code>main</code> after the merge.</p>
@@ -110,7 +110,8 @@
     </section>
 
     <section class="section">
-      <div class="wrap split reverse">
+      <div class="wrap">
+       <div class="split reverse">
         <div>
           <p class="eyebrow">More than pixels</p>
           <h2>Accessibility and story errors, in the same review</h2>
@@ -122,13 +123,14 @@
           </ul>
         </div>
         <figure class="shot"><img src="images/accessibility.webp" width="1600" height="965" loading="lazy" alt="The Accessibility tab: the problem element outlined on the screenshot, with the rule and how to fix it"></figure>
+       </div>
       </div>
     </section>
 
     <section id="self-host" class="section alt">
       <div class="wrap">
-        <h2>Your server, your screenshots</h2>
-        <p class="section-lead">Dejaview is self-hosted. Your screenshots never leave your infrastructure, and you never pay per snapshot.</p>
+        <h2 class="center">Your server, your screenshots</h2>
+        <p class="section-lead center">Dejaview is self-hosted. Your screenshots never leave your infrastructure, and you never pay per snapshot.</p>
         <div class="grid three">
           <article class="card">
             <h3>Docker or Kubernetes</h3>
