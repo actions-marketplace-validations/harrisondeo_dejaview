@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    proxy: { '/api': api, '/auth': api },
+    proxy: { '/api': api, '/auth': api, '/storybook/': api, '/storybooks/': api },
   },
   build: { outDir: 'dist', emptyOutDir: true },
 });

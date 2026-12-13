@@ -1,5 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import type { CaptureManifest } from '@dejaview/core';
 
 export interface UploadOptions {
@@ -13,6 +14,11 @@ export interface UploadOptions {
   ancestors: string[];
   shard?: { index: number; total: number };
   storybookUrl?: string;
+  /**
+   * The built Storybook folder (storybook-static) to upload, so Dejaview
+   * hosts this exact version at a link of its own. Only the first shard uploads it.
+   */
+  storybookDir?: string;
   /** Wait for the diff job and return the final status. */
   wait?: boolean;
   waitTimeoutMs?: number;
@@ -79,6 +85,25 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
   log(`Build #${build.number} (${build.id}), shard ${shard.index}/${shard.total}`);
   log(`Review: ${api}/builds/${build.id}`);
 
+  async function uploadStorybook(dir: string): Promise<void> {
+    const files = await storybookFiles(dir);
+    const body = { files: files.map(({ path, hash }) => ({ path, hash })) };
+    const { hosted, uploads } = await call<{ hosted: boolean; uploads: { hash: string; url: string }[] }>('POST', `/builds/${build.id}/storybook/missing`, body);
+    if (hosted) return;
+    const pathByHash = new Map(files.map((f) => [f.hash, f.file]));
+    log(`Uploading Storybook: ${uploads.length} new files (${pathByHash.size - uploads.length} already stored)`);
+    const todo = [...uploads];
+    await Promise.all(Array.from({ length: Math.min(options.concurrency ?? 16, todo.length) }, async () => {
+      for (let item = todo.shift(); item; item = todo.shift()) {
+        const data = await readFile(pathByHash.get(item.hash)!);
+        const res = await doFetch(item.url, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: data });
+        if (!res.ok) throw new ApiError(res.status, `Upload of Storybook file ${item.hash} failed (${res.status})`);
+      }
+    }));
+    await call('POST', `/builds/${build.id}/storybook`, body);
+    log(`Storybook: ${api}/storybook/${build.id}`);
+  }
+
   const fileByHash = new Map(manifest.snapshots.map((s) => [s.hash, s.file]));
   const { uploads } = await call<{ uploads: { hash: string; url: string }[] }>('POST', `/builds/${build.id}/missing`, {
     hashes: [...fileByHash.keys()],
@@ -103,6 +128,15 @@ export async function upload(options: UploadOptions): Promise<BuildSummary> {
       ...(s.a11y ? { a11y: s.a11y } : {}), ...(s.errors ? { errors: s.errors } : {}),
     })),
   });
+  if (options.storybookDir && shard.index === 1) {
+    // The screenshots matter more: a failed Storybook upload is a warning, not a failed build.
+    try {
+      await uploadStorybook(options.storybookDir);
+    } catch (err) {
+      log(`Warning: could not upload the Storybook, so this build has no hosted Storybook: ${(err as Error).message}`);
+    }
+  }
+
   let { build: current } = await call<{ build: BuildSummary }>('POST', `/builds/${build.id}/shards/${shard.index}/complete`);
   log(`Shard ${shard.index} complete; build is ${current.status}`);
 
@@ -164,4 +198,19 @@ export function outcomeFor(build: Pick<BuildSummary, 'status' | 'counts' | 'revi
     default:
       return { ok: false, message: `The build did not finish in time (status: ${build.status}).${review}` };
   }
+}
+
+/** Every file of a built Storybook folder, with its path inside the folder and its SHA-256. */
+export async function storybookFiles(dir: string): Promise<{ path: string; file: string; hash: string }[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => {
+    throw new Error(`No Storybook folder at ${dir}`);
+  });
+  const files = await Promise.all(entries.filter((e) => e.isFile()).map(async (e) => {
+    const file = join(e.parentPath, e.name);
+    return { path: relative(dir, file).split(sep).join('/'), file, hash: createHash('sha256').update(await readFile(file)).digest('hex') };
+  }));
+  if (!files.some((f) => f.path === 'index.html') || !files.some((f) => f.path === 'iframe.html')) {
+    throw new Error(`${dir} is not a built Storybook: it needs index.html and iframe.html. Build it with storybook build.`);
+  }
+  return files.sort((a, b) => a.path.localeCompare(b.path));
 }

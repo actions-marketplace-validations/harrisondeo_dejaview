@@ -54,6 +54,8 @@ export const build = pgTable('build', {
   shardTotal: integer('shard_total').notNull().default(1),
   shardsCompleted: integer('shards_completed').array().notNull().default(sql`'{}'::int[]`),
   storybookUrl: text('storybook_url'),
+  /** When Dejaview started hosting this build's Storybook. Null when the build has none. */
+  storybookHostedAt: timestamp('storybook_hosted_at', { withTimezone: true }),
   checkRunId: text('check_run_id'),
   /** The project's settings when the build was compared. Null for builds made before each check existed. */
   a11yMode: checkMode('a11y_mode'),
@@ -163,6 +165,29 @@ export const issue = pgTable('issue', {
 }, (t) => [
   uniqueIndex('issue_key').on(t.buildId, t.kind, t.storyId, t.viewport, t.rule, t.target),
   index('issue_story').on(t.storyId, t.viewport, t.rule),
+]);
+
+/**
+ * One file of a hosted Storybook, addressed by its SHA-256. Shared by every
+ * build that has the same file, like screenshots.
+ */
+export const storybookFile = pgTable('storybook_file', {
+  hash: text('hash').primaryKey(),
+  bytes: bigint('bytes', { mode: 'number' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Last time a build used this file. Cleanup only removes files unused for a while. */
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Which file is at which path in a build's hosted Storybook. */
+export const buildStorybookFile = pgTable('build_storybook_file', {
+  buildId: uuid('build_id').notNull().references(() => build.id, { onDelete: 'cascade' }),
+  /** Relative to the Storybook folder, with forward slashes, for example "assets/main.js". */
+  path: text('path').notNull(),
+  hash: text('hash').notNull().references(() => storybookFile.hash),
+}, (t) => [
+  primaryKey({ columns: [t.buildId, t.path] }),
+  index('build_storybook_file_hash').on(t.hash),
 ]);
 
 export const review = pgTable('review', {

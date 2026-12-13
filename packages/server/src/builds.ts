@@ -75,12 +75,12 @@ export interface BuildCounts {
 }
 
 const CHUNK = 1000;
-const chunks = <T>(items: T[], size = CHUNK): T[][] =>
+export const chunks = <T>(items: T[], size = CHUNK): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
 const keyOf = (s: { storyId: string; viewport: string }) => `${s.storyId}\u0000${s.viewport}`;
 
-async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+export async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   const queue = [...items];
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
     for (let item = queue.shift(); item !== undefined; item = queue.shift()) await fn(item);

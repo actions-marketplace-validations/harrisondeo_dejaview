@@ -395,6 +395,7 @@ Useful options for `upload`:
 | `--fail-on-changes` | Waits, then fails (exit code 1) when changes need review or were rejected, like Chromatic. In GitHub Actions it also adds an annotation with the review link. After approving, re-run the job: approvals carry over and it passes |
 | `--commit`, `--branch`, `--ancestors` | Set these when you run outside a git repository. Otherwise Dejaview reads them from git |
 | `--build-key` | Use the same value for every shard of one CI run |
+| `--storybook-dir storybook-static` | Also uploads the built Storybook, so Dejaview hosts this exact version for the build. See [Hosted Storybook](#hosted-storybook) |
 
 ### Server: `npm run server -- <command>`
 
@@ -620,12 +621,39 @@ Good to know:
 - When the baseline was taken before the check existed, every error counts as
   new. Run a build on `main` first.
 
+### Hosted Storybook
+
+Dejaview can keep the Storybook each build was captured from, so every build
+has a link to its exact version. It is off unless you ask for it: add
+`--storybook-dir storybook-static` to `dejaview upload`, or
+`host-storybook: true` to the GitHub Action.
+
+- **Links:** the review page shows **Storybook ↗** for the build, and
+  **Open in Storybook ↗** on each story. The link to share is
+  `https://dejaview.example.com/storybook/<build id>`; add
+  `?path=/story/<story id>` to open one story. The upload prints it, and the
+  Action has it as the `storybook-url` output.
+- **Who can open it:** the same people as the build. The link asks them to
+  sign in with GitHub and checks that they can see the repository.
+- **Upload cost:** files are stored once by their contents, like screenshots,
+  so a build only uploads the files that changed since an earlier build. With
+  shards, only shard 1 uploads it. If the upload fails, the build carries on
+  without one and the CLI prints a warning.
+- **Storage:** in the same store as screenshots, under `storybook/`. Files
+  follow the same cleanup as screenshots: they go when no remaining build uses
+  them.
+- **Safety:** a Storybook runs your project's code, so Dejaview serves it in a
+  sandbox (CSP `sandbox` without `allow-same-origin`). Its scripts cannot use
+  the reviewer's Dejaview session. The link to the files works for 12 hours;
+  the `/storybook/<build id>` link always works.
+
 ### Old builds and screenshots
 
 The worker removes old data once a day (and one minute after it starts):
 
 - **Builds** older than `RETENTION_DAYS` (default 30 days), with their
   reviews and diff images.
+- **Hosted Storybook files** that no remaining build uses.
 - **Screenshots** that no remaining build uses. A screenshot is stored once
   and shared by every build with the same pixels, so a screenshot that a newer
   build still uses always stays.

@@ -103,6 +103,7 @@ up on the server, the pull request also gets a
 | `viewports` | `1280x800` | Screen sizes, comma-separated `WIDTHxHEIGHT` |
 | `fail-on-changes` | `true` | On pull requests, fail while changes wait for review. `false` only reports them |
 | `shard` | empty | This job's part of a big Storybook, for example `1/4`. See [Split a big Storybook](#split-a-big-storybook) |
+| `host-storybook` | `false` | `true` also uploads the built Storybook, so each build has a link to its exact version. Only changed files are uploaded. See [Hosted Storybook](../README.md#hosted-storybook) |
 | `capture-args` | empty | More options for `dejaview capture`, separated by spaces, without quotes. For example `--exclude *--loading --timeout 60000`. Add `--no-a11y` to skip the accessibility check, or `--no-errors` to skip the story error check |
 | `base-branch` | the pull request's base branch, or else the repository's default branch | The branch that holds the baseline. A stacked pull request compares with the approved build of the pull request below it, or with the default branch when that is not approved yet |
 | `cli-image` | `ghcr.io/harrisondeo/dejaview-cli:latest` | The CLI image. Pin a version with a `sha-…` tag |
@@ -114,6 +115,7 @@ up on the server, the pull request also gets a
 | --- | --- |
 | `review-url` | Link to the build in the review app |
 | `status` | The build's status: `passed`, `changes`, `approved`, `rejected` or `failed` |
+| `storybook-url` | Link to the build's hosted Storybook, with `host-storybook: true` |
 
 Give the step an `id` to use them, for example
 `${{ steps.dejaview.outputs.review-url }}`.

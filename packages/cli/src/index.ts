@@ -82,6 +82,7 @@ program
   .option('--build-key <key>', 'same value for every shard of one CI run (default: commit SHA + time)')
   .option('--shard <i/n>', 'which shard this upload is, e.g. 1/4', '1/1')
   .option('--storybook-url <url>', 'where this Storybook build is deployed, for links')
+  .option('--storybook-dir <dir>', 'also upload this built Storybook folder, so Dejaview hosts this exact version for the build')
   .option('--wait', 'wait for the result and print it', false)
   .option('--fail-on-changes', 'wait, then fail (exit code 1) when changes need review or were rejected', false)
   .action(async (opts) => {
@@ -109,6 +110,7 @@ program
       buildKey: opts.buildKey ?? `${commitSha}-${Date.now()}`,
       shard: parseShard(opts.shard),
       storybookUrl: opts.storybookUrl,
+      storybookDir: opts.storybookDir,
       wait: opts.wait || opts.failOnChanges,
       log: console.log,
     });

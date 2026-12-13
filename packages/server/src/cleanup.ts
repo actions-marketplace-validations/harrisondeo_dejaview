@@ -3,6 +3,7 @@ import type { Db } from './db/client.ts';
 import { build, diff, project } from './db/schema.ts';
 import { deleteUploads, IMAGE_LOCK } from './builds.ts';
 import { keys, type Storage } from './storage.ts';
+import { cleanupStorybookFiles } from './storybook.ts';
 
 export interface CleanupOptions {
   /** Remove builds older than this many days. */
@@ -20,6 +21,8 @@ export interface CleanupResult {
   diffImages: number;
   /** Screenshots that no remaining build uses. */
   images: number;
+  /** Hosted Storybook files that no remaining build uses. */
+  storybookFiles: number;
 }
 
 const BATCH = 500;
@@ -88,7 +91,7 @@ export async function cleanup(svc: { db: Db; storage: Storage }, options: Cleanu
   const now = options.now ?? new Date();
   const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000);
   const graceCutoff = new Date(now.getTime() - (options.imageGraceHours ?? 24) * 3_600_000);
-  const result: CleanupResult = { builds: 0, diffImages: 0, images: 0 };
+  const result: CleanupResult = { builds: 0, diffImages: 0, images: 0, storybookFiles: 0 };
 
   const keep = await protectedBuilds(db, cutoff);
   const old = (await db.select({ id: build.id }).from(build).where(lt(build.createdAt, cutoff)))
@@ -114,6 +117,9 @@ export async function cleanup(svc: { db: Db; storage: Storage }, options: Cleanu
       and not exists (select 1 from snapshot s where s.image_hash = i.hash)
       and not exists (select 1 from diff d where d.base_hash = i.hash)
       and not exists (select 1 from diff d where d.head_hash = i.hash)`;
+
+  // 3. Hosted Storybook files nobody uses: same rules as screenshots.
+  result.storybookFiles = await cleanupStorybookFiles(svc, graceCutoff, options.dryRun);
 
   if (options.dryRun) {
     const [row] = await db.execute<{ n: string }>(sql`select count(*) as n from (${unused}) u`);
@@ -149,8 +155,8 @@ export function scheduleCleanup(svc: { db: Db; storage: Storage }, retentionDays
     running = true;
     try {
       const r = await cleanup(svc, { retentionDays });
-      if (r.builds || r.images) {
-        console.log(`[cleanup] removed ${r.builds} builds older than ${retentionDays} days, ${r.images} unused screenshots and ${r.diffImages} diff images`);
+      if (r.builds || r.images || r.storybookFiles) {
+        console.log(`[cleanup] removed ${r.builds} builds older than ${retentionDays} days, ${r.images} unused screenshots, ${r.diffImages} diff images and ${r.storybookFiles} Storybook files`);
       }
     } catch (err) {
       console.error('[cleanup] failed:', err instanceof Error ? err.message : err);

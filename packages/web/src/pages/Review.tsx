@@ -5,7 +5,7 @@ import { Shell } from '../components/Shell.tsx';
 import { ConfirmDialog, ErrorBox, Icon, Spinner, StatusBadge, EmptyState } from '../components/ui.tsx';
 import { Viewer, ViewerToolbar, type ViewSettings } from '../components/Viewer.tsx';
 import { IssueReview } from '../components/Issues.tsx';
-import { plural, shortSha, timeAgo } from '../format.ts';
+import { plural, shortSha, storybookLink, timeAgo } from '../format.ts';
 import type { BuildDetail, BuildSummary, CheckMode, Decision, Diff, Issue, IssueKind } from '../types.ts';
 
 type Filter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -228,7 +228,7 @@ export function ReviewPage() {
           ? <span className="sw-muted">compared with <Link to={`/builds/${detail.data.base.id}`}>#{detail.data.base.number}</Link> ({detail.data.base.branch})</span>
           : <span className="sw-muted">no baseline</span>}
         <span className="sw-muted">· {plural(build.counts.snapshots, 'snapshot')}</span>
-        {build.storybookUrl && <a href={build.storybookUrl} target="_blank" rel="noreferrer">Storybook ↗</a>}
+        {storybookLink(build) && <a href={storybookLink(build)!} target="_blank" rel="noreferrer" title={build.storybookHosted ? "This build's own Storybook, hosted by Dejaview" : undefined}>Storybook ↗</a>}
         {project?.permission === 'read' && <span className="sw-badge">View only</span>}
       </div>
       {error && <div className="sw-banner"><ErrorBox error={error} /></div>}
@@ -256,7 +256,7 @@ export function ReviewPage() {
         ) : <EmptyState title="No visual changes">All {plural(build.counts.snapshots, 'snapshot')} match the baseline.</EmptyState>
       ) : tab !== 'visual' ? (
         <IssueReview key={tab} kind={tab} issues={issuesOf[tab]} mode={issueRes[tab].data!.mode} canReview={canReview} busy={busy} tabs={tabs}
-          onReview={(d, ids) => void reviewIssues(tab, d, ids)} />
+          storyLink={(storyId) => storybookLink(build, storyId)} onReview={(d, ids) => void reviewIssues(tab, d, ids)} />
       ) : (
         <div className="sw-body">
           <aside className="sw-sidebar">
@@ -302,6 +302,9 @@ export function ReviewPage() {
                   <div><div className="path">{current.title}</div><h1>{current.name}</h1></div>
                   <span className="sw-badge">{current.viewport}</span>
                   <KindBadge d={current} />
+                  {current.kind !== 'removed' && storybookLink(build, current.storyId) && (
+                    <a className="sw-storylink" href={storybookLink(build, current.storyId)!} target="_blank" rel="noreferrer">Open in Storybook ↗</a>
+                  )}
                   <span className={`sw-decision-text ${current.decision}`}>{decisionText(current)}</span>
                   <div className="nav">
                     <span className="sw-muted count">{index + 1} of {visible.length}</span>

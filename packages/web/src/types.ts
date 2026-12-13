@@ -68,7 +68,7 @@ export interface Project {
 }
 
 export interface BuildDetail {
-  build: BuildSummary & { storybookUrl: string | null; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: CheckMode | null; errorsMode: CheckMode | null };
+  build: BuildSummary & { storybookUrl: string | null; storybookHosted?: boolean; error: string | null; shardTotal: number; shardsCompleted: number; a11yMode: CheckMode | null; errorsMode: CheckMode | null };
   base: { id: string; number: number; commitSha: string; branch: string } | null;
   supersededBy: { id: string; number: number } | null;
   project: Project;

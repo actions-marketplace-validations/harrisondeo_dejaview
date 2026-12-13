@@ -6,6 +6,7 @@ import { EmptyState, Icon } from './ui.tsx';
 /** All problems of one story at one viewport. */
 export interface IssueStory {
   key: string;
+  storyId: string;
   title: string;
   name: string;
   viewport: string;
@@ -25,7 +26,7 @@ export function groupIssueStories(issues: Issue[]): IssueStory[] {
   const out = new Map<string, IssueStory>();
   for (const i of issues) {
     const key = `${i.storyId}\u0000${i.viewport}`;
-    if (!out.has(key)) out.set(key, { key, title: i.title, name: i.name, viewport: i.viewport, issues: [] });
+    if (!out.has(key)) out.set(key, { key, storyId: i.storyId, title: i.title, name: i.name, viewport: i.viewport, issues: [] });
     out.get(key)!.issues.push(i);
   }
   return [...out.values()];
@@ -159,6 +160,8 @@ export function IssueReview(props: {
   canReview: boolean;
   busy: boolean;
   tabs: ReactNode;
+  /** A link to the story in this build's Storybook, when there is one. */
+  storyLink?(storyId: string): string | null;
   onReview(decision: Decision, ids: string[]): void;
 }) {
   const { kind, canReview, busy } = props;
@@ -262,6 +265,9 @@ export function IssueReview(props: {
               <div><div className="path">{current.title}</div><h1>{current.name}</h1></div>
               <span className="sw-badge">{current.viewport}</span>
               <span className="sw-muted">{storyCountText(current.issues, words.one)}</span>
+              {props.storyLink?.(current.storyId) && (
+                <a className="sw-storylink" href={props.storyLink(current.storyId)!} target="_blank" rel="noreferrer">Open in Storybook ↗</a>
+              )}
               <div className="nav">
                 <span className="sw-muted count">{index + 1} of {stories.length}</span>
                 <button className="sw-button icon" title="Previous (K)" onClick={() => setSelected(stories[index - 1]?.key ?? null)} disabled={index <= 0}><Icon name="chevronLeft" /></button>
