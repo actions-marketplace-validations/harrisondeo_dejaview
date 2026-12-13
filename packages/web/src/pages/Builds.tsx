@@ -38,11 +38,12 @@ export function BuildsPage() {
   return (
     <Shell crumbs={[{ label: 'Projects', to: '/' }, { label: p?.name ?? '…' }]}>
       <main className="sw-page">
-        <ProjectHeader id={id!} project={p} />
-        <label className="sw-builds-filter" title="Builds that a newer build of the same branch replaced before they were reviewed">
-          <input className="sw-check" type="checkbox" checked={showSuperseded} onChange={(e) => setShowSuperseded(e.target.checked)} />
-          Show superseded builds
-        </label>
+        <ProjectHeader id={id!} project={p} actions={(
+          <label className="sw-builds-filter" title="Builds that a newer build of the same branch replaced before they were reviewed">
+            <input className="sw-check" type="checkbox" checked={showSuperseded} onChange={(e) => setShowSuperseded(e.target.checked)} />
+            Show superseded
+          </label>
+        )} />
         {first.error ? <ErrorBox error={first.error} onRetry={first.reload} />
           : !first.data ? <Spinner />
           : !builds.length ? (

@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import type { Project } from '../types.ts';
 
-/** The project's name, and its Builds and Settings tabs. */
-export function ProjectHeader({ id, project }: { id: string; project: Project | undefined }) {
+/** The project's name, and its Builds and Settings tabs, with optional controls at the right of the tabs. */
+export function ProjectHeader({ id, project, actions }: { id: string; project: Project | undefined; actions?: ReactNode }) {
   return (
     <>
       <div className="sw-title-row">
@@ -12,6 +13,7 @@ export function ProjectHeader({ id, project }: { id: string; project: Project | 
       <nav className="sw-pagetabs" aria-label="Project">
         <NavLink to={`/projects/${id}`} end>Builds</NavLink>
         <NavLink to={`/projects/${id}/settings`}>Settings</NavLink>
+        {actions && <div className="actions">{actions}</div>}
       </nav>
     </>
   );
