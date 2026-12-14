@@ -70,8 +70,15 @@ describe.skipIf(!enabled)('review app in a browser', () => {
     await rm(work, { recursive: true, force: true });
   });
 
-  it('signs in and lists the project with its latest build', async () => {
+  it('shows the landing page before sign-in, not an error', async () => {
     await page.goto(`${base}/`);
+    await page.waitForSelector('.sw-landing');
+    expect(await page.locator('.sw-error').count()).toBe(0);
+    expect(await page.locator('.sw-landing h1').innerText()).toContain('Visual review');
+  });
+
+  it('signs in and lists the project with its latest build', async () => {
+    await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
     await page.waitForSelector('.sw-card');
     expect(await page.locator('.sw-card').innerText()).toContain('web');
     expect(await page.locator('.sw-card .sw-badge').innerText()).toContain('To review');

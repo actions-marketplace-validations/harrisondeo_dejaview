@@ -10,7 +10,10 @@ export function signInUrl(): string {
   return `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
 }
 
-/** Call the review API. A 401 sends the browser to sign in and come back. */
+/** Fired when the API answers 401, so the app can show the sign-in page. */
+export const SIGNED_OUT_EVENT = 'dejaview:signed-out';
+
+/** Call the review API. A 401 shows the sign-in page instead of the current one. */
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: options.method ?? 'GET',
@@ -19,8 +22,8 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
   if (res.status === 401) {
-    location.href = signInUrl();
-    throw new ApiError(401, 'Signing in…');
+    window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    throw new ApiError(401, 'Sign in to continue');
   }
   const text = await res.text();
   let json: { error?: string } = {};
