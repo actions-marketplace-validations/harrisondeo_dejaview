@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dejaview: visual regression testing for Storybook, on your own server</title>
-  <meta name="description" content="Dejaview screenshots every Storybook story, compares it with the approved version, and lets your team approve or reject each change. Self-hosted, with no limit on screenshots.">
+  <meta name="description" content="Dejaview screenshots every Storybook story, compares it with the approved version, and lets your team approve or reject each change. Use the free hosted version, or self-host it: it is open source under the MIT license.">
   <meta property="og:title" content="Dejaview: visual regression testing for Storybook">
-  <meta property="og:description" content="Screenshot every story, see what changed, approve it in one click. Self-hosted, with no limit on screenshots.">
+  <meta property="og:description" content="Screenshot every story, see what changed, approve it in one click. Free to use hosted, or open source to self-host.">
   <meta property="og:url" content="https://dejaview.harrisondeo.com/">
   <meta property="og:image" content="https://dejaview.harrisondeo.com/images/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -14,7 +14,7 @@
   <meta property="og:image:alt" content="Dejaview: see every visual change before it ships, next to a screenshot of the review page">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Dejaview: visual regression testing for Storybook">
-  <meta name="twitter:description" content="Screenshot every story, see what changed, approve it in one click. Self-hosted, with no limit on screenshots.">
+  <meta name="twitter:description" content="Screenshot every story, see what changed, approve it in one click. Free to use hosted, or open source to self-host.">
   <meta name="twitter:image" content="https://dejaview.harrisondeo.com/images/og-image.png">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#ff6a2b">
@@ -31,7 +31,8 @@
       <nav class="nav-links" aria-label="Main">
         <a href="#how">How it works</a>
         <a href="#features">Features</a>
-        <a href="#self-host">Self-host</a>
+        <a href="#pricing">Free or self-host</a>
+        <a href="https://github.com/harrisondeo/dejaview">GitHub</a>
         <a class="btn btn-small" href="https://dejaview-app.harrisondeo.com">Sign in</a>
       </nav>
     </div>
@@ -42,11 +43,12 @@
       <div class="wrap">
         <p class="eyebrow">Visual regression testing for Storybook</p>
         <h1>See every visual change<br>before it ships.</h1>
-        <p class="lead">Dejaview takes a screenshot of every story, compares it with the approved version, and shows your team exactly what changed. Approve or reject each change in the review app. You run it yourself, so there is no limit on screenshots.</p>
+        <p class="lead">Dejaview takes a screenshot of every story, compares it with the approved version, and shows your team exactly what changed. Approve or reject each change in the review app. Use it free on our server, or run it on yours: Dejaview is open source.</p>
         <div class="ctas">
-          <a class="btn" href="https://dejaview-app.harrisondeo.com">Open Dejaview</a>
-          <a class="btn btn-ghost" href="#self-host">Run it yourself</a>
+          <a class="btn" href="https://dejaview-app.harrisondeo.com">Start free</a>
+          <a class="btn btn-ghost" href="https://github.com/harrisondeo/dejaview">Self-host from GitHub</a>
         </div>
+        <p class="note hero-note">Free hosted version · Open source, MIT license · No credit card</p>
         <figure class="shot hero-shot">
           <img src="images/review-side-by-side.webp" width="1600" height="965" alt="The Dejaview review app: the baseline and the new screenshot side by side, with the list of changes on the left">
         </figure>
@@ -135,10 +137,41 @@
       </div>
     </section>
 
-    <section id="self-host" class="section alt">
+    <section id="pricing" class="section alt">
+      <div class="wrap">
+        <h2 class="center">Free to use. Free to run yourself.</h2>
+        <p class="section-lead center">Same Dejaview either way. Pick whichever suits your team, and switch later if you change your mind.</p>
+        <div class="options">
+          <article class="card option">
+            <p class="eyebrow">Hosted</p>
+            <h3>Use ours, free</h3>
+            <p>Sign in with GitHub, add the action to your workflow and you are done. Nothing to install or maintain.</p>
+            <ul class="ticks">
+              <li>Free, no credit card</li>
+              <li>Set up in minutes</li>
+              <li>Updates applied for you</li>
+            </ul>
+            <a class="btn" href="https://dejaview-app.harrisondeo.com">Start free</a>
+          </article>
+          <article class="card option">
+            <p class="eyebrow">Self-hosted</p>
+            <h3>Run it on your servers</h3>
+            <p>Dejaview is open source under the MIT license. Run it with Docker or Kubernetes and keep every screenshot in your own infrastructure.</p>
+            <ul class="ticks">
+              <li>Screenshots never leave your network</li>
+              <li>No limits, no per-snapshot fees</li>
+              <li>Read, fork and change the code</li>
+            </ul>
+            <a class="btn btn-ghost" href="https://github.com/harrisondeo/dejaview">Get it on GitHub</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="self-host" class="section">
       <div class="wrap">
         <h2 class="center">Your server, your screenshots</h2>
-        <p class="section-lead center">Dejaview is self-hosted. Your screenshots never leave your infrastructure, and you never pay per snapshot.</p>
+        <p class="section-lead center">Prefer to self-host? Everything you need is in the <a href="https://github.com/harrisondeo/dejaview">GitHub repository</a>. Your screenshots never leave your infrastructure, and you never pay per snapshot.</p>
         <div class="grid three">
           <article class="card">
             <h3>Docker or Kubernetes</h3>
@@ -162,7 +195,7 @@
         <h2>Stop finding visual bugs in production.</h2>
         <p>Catch them in the pull request instead.</p>
         <div class="ctas center">
-          <a class="btn" href="https://dejaview-app.harrisondeo.com">Open Dejaview</a>
+          <a class="btn" href="https://dejaview-app.harrisondeo.com">Start free</a>
           <a class="btn btn-ghost" href="https://github.com/harrisondeo/dejaview">View on GitHub</a>
         </div>
       </div>
@@ -172,7 +205,7 @@
   <footer class="footer">
     <div class="wrap footer-inner">
       <span>Dejaview, made by <a href="https://harrisondeo.com">Harrison</a></span>
-      <span><a href="https://github.com/harrisondeo/dejaview">GitHub</a> · <a href="https://dejaview-app.harrisondeo.com">Sign in</a></span>
+      <span><a href="https://github.com/harrisondeo/dejaview">GitHub</a> · <a href="https://github.com/harrisondeo/dejaview/blob/main/LICENSE">MIT license</a> · <a href="https://dejaview-app.harrisondeo.com">Sign in</a></span>
     </div>
   </footer>
 </body>
