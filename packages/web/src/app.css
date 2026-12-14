@@ -228,3 +228,15 @@ code { font: 12.5px var(--sw-mono); background: var(--sw-surface-2); border: 1px
 .sw-share { display: inline-block; width: 60px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--sw-surface-2); vertical-align: middle; overflow: hidden; }
 .sw-share span { display: block; height: 100%; background: var(--sw-accent); }
 .sw-small { font-size: 12px; margin: 0; }
+
+/* Landing page for signed-out visitors */
+.sw-landing > section { max-width: 680px; }
+.sw-landing .hero { padding: 40px 0 32px; border-bottom: 1px solid var(--sw-border); margin-bottom: 28px; }
+.sw-landing h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; margin: 0 0 14px; }
+.sw-landing h2 { font-size: 18px; margin: 0 0 14px; }
+.sw-landing .hero p { font-size: 15px; line-height: 1.55; margin: 0 0 22px; }
+.sw-landing .hero p.small { font-size: 12.5px; margin: 12px 0 0; }
+.sw-landing .sw-button.big { padding: 10px 18px; font-size: 14px; }
+.sw-landing .steps { margin: 0 0 20px; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 14px; }
+.sw-landing .steps li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; row-gap: 2px; line-height: 1.5; }
+.sw-landing .steps li::before { content: counter(step); grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--sw-accent-soft); color: var(--sw-accent-ink); }
