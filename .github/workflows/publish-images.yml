@@ -24,12 +24,13 @@ permissions:
 
 jobs:
   publish:
-    runs-on: self-hosted
+    # A GitHub-hosted runner, so nothing from this public repo runs on our own machines.
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      # Lets the runner build the ARM images.
+      # Lets the runner build the ARM images (emulated, so slower than amd64).
       - uses: docker/setup-qemu-action@v3
 
       - name: Sign in to ghcr.io
