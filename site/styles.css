@@ -106,3 +106,13 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .footer-inner { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
 .footer a { color: var(--text-2); }
 .footer a:hover { color: var(--text); }
+
+/* Hosted vs self-host */
+.hero-note { margin: 16px 0 0; }
+.options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; max-width: 880px; margin: 0 auto; }
+.option { display: flex; flex-direction: column; gap: 14px; }
+.option .eyebrow { margin: 0; }
+.option h3 { margin: 0; }
+.option .ticks { margin: 4px 0 8px; flex: 1; }
+.option .btn { align-self: flex-start; }
+@media (max-width: 720px) { .options { grid-template-columns: 1fr; } }
