@@ -43,10 +43,11 @@ ENV DEBIAN_FRONTEND=noninteractive \
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /out /app
 
+# libatomic1: Node.js 26 needs it, and the Ubuntu base image lacks it.
 # git: `dejaview upload` reads the history to find the baseline. It may read
 # repositories mounted from the host, whoever owns them.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates \
+ && apt-get install -y --no-install-recommends git ca-certificates libatomic1 \
  && node /app/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /tmp/* /root/.cache \
  && chmod -R a+rX /ms-playwright \
