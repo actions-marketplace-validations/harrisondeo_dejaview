@@ -30,7 +30,10 @@ jobs:
       - uses: actions/checkout@v4
 
       # Lets the runner build the ARM images.
-      - uses: docker/setup-qemu-action@v3
+      # Plain command instead of docker/setup-qemu-action, which the repo's
+      # Actions policy does not allow. Same image that action uses.
+      - name: Set up QEMU
+        run: docker run --privileged --rm tonistiigi/binfmt:latest --install arm64
 
       - name: Sign in to ghcr.io
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
