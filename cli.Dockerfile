@@ -6,7 +6,7 @@
 
 # 1. Bundle the CLI into one minified JavaScript file, so the image needs no
 #    TypeScript tools, no source code and almost no node_modules.
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /src
 
 COPY package.json package-lock.json ./
