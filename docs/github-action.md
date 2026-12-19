@@ -62,7 +62,7 @@ jobs:
           fetch-depth: 0   # Dejaview reads the history to find the baseline
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npm run build-storybook

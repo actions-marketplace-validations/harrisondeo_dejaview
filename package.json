@@ -8,7 +8,7 @@
     "examples/*"
   ],
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "setup:browser": "npx playwright@1.63.0 install chromium",

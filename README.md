@@ -57,7 +57,7 @@ This is a proof of concept.
 
 | You need | Version | Used for |
 | --- | --- | --- |
-| Node.js | 22.12 or newer (`.nvmrc` says 22) | Everything |
+| Node.js | 26.15.1 or newer (`.nvmrc` says 26) | Everything |
 | npm | 10 or newer | Installing packages |
 | Chromium for Playwright | Installed with `npm run setup:browser` | Taking screenshots |
 | PostgreSQL | 16 | The server's database. Not needed for the local report |
@@ -707,7 +707,7 @@ available, the server tests are skipped.
 | --- | --- |
 | `Missing script: "setup:browser"` | Your copy is older than this README. Run `git pull`, then `npm install` |
 | `Chromium for Dejaview is not installed` | Run `npm run setup:browser` |
-| `npm warn EBADENGINE Unsupported engine` | Your Node.js is too old. Install Node.js 22.12 or newer. With nvm: `nvm install` in the repository folder |
+| `npm warn EBADENGINE Unsupported engine` | Your Node.js is too old. Install Node.js 26.15.1 or newer. With nvm: `nvm install` in the repository folder |
 | `Not in a git repository` when you upload | Run inside a git repository, or set `--commit`, `--branch` and `--ancestors` |
 | Every screenshot shows as changed | Screenshots were taken on a different kind of machine or browser version. Always use the same Docker image. Then approve the changes one time on `main` |
 | A project does not show in the review app | Check that you have access to its GitHub repository, and that the project has the right `owner/repo` |
