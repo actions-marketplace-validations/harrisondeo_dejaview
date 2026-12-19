@@ -1,7 +1,6 @@
 name: Dejaview visual tests
 description: >
   Take screenshots of a built Storybook and send them to your Dejaview server.
-  On pull requests, the step fails while visual changes wait for review.
 author: Dejaview
 branding:
   icon: eye
